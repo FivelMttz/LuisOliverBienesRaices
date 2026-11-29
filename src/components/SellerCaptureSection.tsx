@@ -241,7 +241,7 @@ export function SellerCaptureSection({
           value={sliderClamped}
           onChange={(e) => handleSliderChange(Number(e.target.value))}
           style={{
-            background: `linear-gradient(to right, #715B3E 0%, #715B3E ${sliderProgress}%, #E7E2D9 ${sliderProgress}%, #E7E2D9 100%)`,
+            background: `linear-gradient(to right, var(--color-secondary) 0%, var(--color-secondary) ${sliderProgress}%, var(--color-surface-container-highest) ${sliderProgress}%, var(--color-surface-container-highest) 100%)`,
           }}
           className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-secondary"
         />
@@ -341,13 +341,13 @@ export function SellerCaptureSection({
           alt="Residencia de cantera en San Luis Potosí"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-b min-[420px]:bg-gradient-to-r from-primary/85 via-primary/70 to-primary/50" />
+        <div className="absolute inset-0 bg-gradient-to-b min-[420px]:bg-gradient-to-r from-black/85 via-black/70 to-black/50" />
 
         <div className="relative z-10 flex flex-col gap-1 min-w-0 flex-1">
-          <h2 className="font-headline text-[21px] leading-[27px] min-[420px]:text-headline-md text-on-primary text-balance break-words">
+          <h2 className="font-headline text-[21px] leading-[27px] min-[420px]:text-headline-md text-white text-balance break-words">
             {config.sellerTitle}
           </h2>
-          <p className="font-body text-label-sm text-on-primary/90 text-pretty break-words">
+          <p className="font-body text-label-sm text-white/90 text-pretty break-words">
             {config.sellerSubtitle}
           </p>
         </div>
@@ -396,7 +396,7 @@ export function SellerCaptureSection({
       {/* Aviso de Privacidad Modal */}
       {showPrivacyModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-primary/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="privacy-modal-title"

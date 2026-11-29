@@ -67,16 +67,6 @@ function getViewFromHash(): AppView {
   return 'landing';
 }
 
-function getSharedPropertyRefFromHash(): string | null {
-  if (typeof window === 'undefined') return null;
-  const hash = window.location.hash;
-  const qIndex = hash.indexOf('?');
-  if (qIndex === -1) return null;
-  const params = new URLSearchParams(hash.slice(qIndex + 1));
-  const ref = params.get('propiedad')?.trim();
-  return ref || null;
-}
-
 export default function App() {
   const { publicProperties, config, favorites, toggleFavorite, trackEvent, gmpQuotaExceeded } =
     usePlatform();
@@ -111,34 +101,19 @@ export default function App() {
   );
   const [showMobileSellerForm, setShowMobileSellerForm] = useState(false);
 
-  const initialSharedProp = useMemo(() => {
-    const ref = getSharedPropertyRefFromHash();
-    if (!ref) return null;
-    return publicProperties.find((p) => p.folio === ref || p.id === ref) ?? null;
-  }, []);
-
   // Catalog state
-  const [catalogFilters, setCatalogFilters] = useState<CatalogFilters>(() =>
-    initialSharedProp
-      ? DEFAULT_CATALOG_FILTERS
-      : (initialSnapshot?.filters ?? DEFAULT_CATALOG_FILTERS),
+  const [catalogFilters, setCatalogFilters] = useState<CatalogFilters>(
+    () => initialSnapshot?.filters ?? DEFAULT_CATALOG_FILTERS,
   );
   const [catalogVisibleCount, setCatalogVisibleCount] = useState<number>(
     initialSnapshot?.catalogVisibleCount ?? 12,
-  );
-  const [focusedPropertyId, setFocusedPropertyId] = useState<string | null>(
-    initialSharedProp?.id ?? null,
   );
 
   // Shared expanded property IDs (REQ-CAT-002 & REQ-NAV-002)
   const [expandedIds, setExpandedIds] = useState<string[]>(() => {
     const saved = initialSnapshot?.expandedIds ?? [];
     const availableSet = new Set(publicProperties.map((p) => p.id));
-    const filtered = saved.filter((id) => availableSet.has(id));
-    if (initialSharedProp && !filtered.includes(initialSharedProp.id)) {
-      return [initialSharedProp.id, ...filtered];
-    }
-    return filtered;
+    return saved.filter((id) => availableSet.has(id));
   });
 
   // Sticky compact desktop landing header (REQ-NAV-001)
@@ -156,25 +131,14 @@ export default function App() {
     expandedIdsRef.current = expandedIds;
   }, [expandedIds]);
 
-  // Sync hash changes & shared property deep links
+  // Sync hash changes
   useEffect(() => {
     const handleHashChange = () => {
       setView(getViewFromHash());
-      const ref = getSharedPropertyRefFromHash();
-      if (ref) {
-        const match = publicProperties.find((p) => p.folio === ref || p.id === ref);
-        if (match) {
-          setCatalogFilters(DEFAULT_CATALOG_FILTERS);
-          setFocusedPropertyId(match.id);
-          setExpandedIds((prev) => (prev.includes(match.id) ? prev : [match.id, ...prev]));
-        }
-      } else {
-        setFocusedPropertyId(null);
-      }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [publicProperties]);
+  }, []);
 
   // Track site_visit when entering landing or catalogo (REQ-ANA-001)
   useEffect(() => {
@@ -263,14 +227,11 @@ export default function App() {
     setView(nextView);
     setMobileMenuOpen(false);
     if (nextView === 'landing') {
-      setFocusedPropertyId(null);
       window.location.hash = '#/';
     } else if (nextView === 'catalogo') {
-      setFocusedPropertyId(null);
       window.location.hash = '#/catalogo';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      setFocusedPropertyId(null);
       window.location.hash = '#/admin';
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -434,7 +395,6 @@ export default function App() {
           onGoSell={handleSellCtaClick}
           onGoContact={() => navigateTo('landing', 'contacto')}
           onOpenContactModal={handleOpenContactModal}
-          focusedPropertyId={focusedPropertyId}
         />
         <footer className="border-t border-outline-variant/60 bg-surface-container-low">
           <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-label-sm text-on-surface-variant">
@@ -528,19 +488,19 @@ export default function App() {
           alt="Residencia contemporánea en San Luis Potosí"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-primary/75 via-primary/50 to-primary/45" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/45 to-black/35" />
 
         {/* Top Bar inside Hero */}
         <div className="relative z-20 w-full max-w-6xl mx-auto px-5 md:px-8 pt-5 md:pt-7">
           <nav aria-label="Navegación principal" className="flex items-center justify-between gap-8">
             <a
               href="#"
-              className="flex flex-col shrink-0 text-on-primary whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-on-primary"
+              className="flex flex-col shrink-0 text-white whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
-              <span className="font-headline text-title-md md:text-title-lg tracking-wider uppercase text-on-primary">
+              <span className="font-headline text-title-md md:text-title-lg tracking-wider uppercase text-white">
                 LUIS &amp; OLIVER
               </span>
-              <span className="font-body text-label-sm tracking-[0.2em] uppercase text-on-primary/90">
+              <span className="font-body text-label-sm tracking-[0.2em] uppercase text-white/90">
                 BIENES RAÍCES
               </span>
             </a>
@@ -550,13 +510,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateTo('catalogo')}
-                className="text-label-lg text-on-primary/95 hover:text-on-primary transition-colors whitespace-nowrap shrink-0"
+                className="text-label-lg text-white/95 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 Propiedades
               </button>
               <a
                 href="#vender"
-                className="text-label-lg text-on-primary/95 hover:text-on-primary transition-colors whitespace-nowrap shrink-0"
+                className="text-label-lg text-white/95 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 Vender
               </a>
@@ -574,7 +534,7 @@ export default function App() {
               aria-label="Abrir menú"
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-on-primary hover:bg-on-primary/10 transition-colors"
+              className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
             >
               <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
                 menu
@@ -585,7 +545,7 @@ export default function App() {
 
         {/* Hero Title (mobile visible, desktop clean per REQ-LAN-001) & Split CTAs */}
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-5 md:px-8 pt-4 pb-6 md:pb-24 flex flex-col items-center gap-4 text-center">
-          <h1 className="md:sr-only font-headline text-[26px] leading-[32px] min-[380px]:text-display-lg-mobile text-on-primary text-balance">
+          <h1 className="md:sr-only font-headline text-[26px] leading-[32px] min-[380px]:text-display-lg-mobile text-white text-balance">
             {config.mobileHeroTitle}
           </h1>
 
@@ -605,7 +565,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleSellCtaClick}
-              className="min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-md bg-primary-container/80 md:bg-primary/65 md:backdrop-blur-xs border border-on-primary/65 text-on-primary px-2.5 sm:px-3 md:px-6 py-3 md:py-3.5 transition-colors duration-150 hover:bg-primary-container"
+              className="min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-md bg-black/55 hover:bg-black/75 backdrop-blur-xs border border-white/65 text-white px-2.5 sm:px-3 md:px-6 py-3 md:py-3.5 transition-colors duration-150"
             >
               <span className="material-symbols-outlined text-title-md md:hidden shrink-0" aria-hidden="true">
                 sell
@@ -621,7 +581,7 @@ export default function App() {
       {/* FULL-SCREEN MOBILE OVERLAY MENU WITH X (REQ-NAV-001) */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 md:hidden bg-primary text-on-primary flex flex-col justify-between p-6"
+          className="fixed inset-0 z-50 md:hidden bg-[#181710] text-white flex flex-col justify-between p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Menú principal"
@@ -631,7 +591,7 @@ export default function App() {
               <span className="font-headline text-title-md tracking-wider uppercase">
                 LUIS &amp; OLIVER
               </span>
-              <span className="font-body text-label-sm tracking-[0.2em] uppercase text-on-primary/80">
+              <span className="font-body text-label-sm tracking-[0.2em] uppercase text-white/80">
                 BIENES RAÍCES
               </span>
             </div>
@@ -639,7 +599,7 @@ export default function App() {
               type="button"
               aria-label="Cerrar menú"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-on-primary hover:bg-on-primary/10"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/10"
             >
               <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
                 close
@@ -651,14 +611,14 @@ export default function App() {
             <a
               href="#propiedades"
               onClick={() => setMobileMenuOpen(false)}
-              className="py-2 border-b border-on-primary/15"
+              className="py-2 border-b border-white/15"
             >
               Propiedades destacadas
             </a>
             <button
               type="button"
               onClick={() => navigateTo('catalogo')}
-              className="text-left py-2 border-b border-on-primary/15"
+              className="text-left py-2 border-b border-white/15"
             >
               Catálogo completo
             </button>
@@ -668,25 +628,25 @@ export default function App() {
                 setShowMobileSellerForm(true);
                 setMobileMenuOpen(false);
               }}
-              className="py-2 border-b border-on-primary/15"
+              className="py-2 border-b border-white/15"
             >
               Quiero vender mi propiedad
             </a>
             <a
               href="#contacto"
               onClick={() => setMobileMenuOpen(false)}
-              className="py-2 border-b border-on-primary/15"
+              className="py-2 border-b border-white/15"
             >
               Contáctanos
             </a>
           </nav>
 
-          <div className="flex items-center justify-between text-label-sm text-on-primary/70">
+          <div className="flex items-center justify-between text-label-sm text-white/70">
             <span>San Luis Potosí, S.L.P.</span>
             <button
               type="button"
               onClick={() => navigateTo('admin')}
-              className="underline underline-offset-4 text-on-primary/90"
+              className="underline underline-offset-4 text-white/90"
             >
               Acceso equipo
             </button>
@@ -1068,7 +1028,7 @@ export default function App() {
       {/* Mobile Bottom Sheet for Oficina / Local / Bodega (REQ-LAN-002) */}
       {mobileExtraSheetOpen && (
         <div
-          className="fixed inset-0 z-50 md:hidden flex items-end bg-primary/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 md:hidden flex items-end bg-black/60 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Más tipos de propiedad"

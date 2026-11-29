@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, MouseEvent } from 'react';
+import { useState, MouseEvent } from 'react';
 import { PublicProperty, formatMXN } from '../types/domain';
 import { OFFICIAL_CONTACTS } from '../data/seedData';
 import { PropertyImage } from './PropertyImage';
@@ -8,7 +8,10 @@ interface PublicPropertyCardProps {
   isFavorite: boolean;
   isExpanded: boolean;
   isHighlighted?: boolean;
+  photoIndex?: number;
+  onPhotoIndexChange?: (id: string, nextIndex: number) => void;
   onToggleExpand: (id: string) => void;
+  onOpenExplorer?: (property: PublicProperty) => void;
   onToggleFavorite: (id: string, folio: string) => void;
   onTrackWhatsApp: (folio: string) => void;
   onTrackCall: (folio: string) => void;
@@ -20,55 +23,49 @@ export function PublicPropertyCard({
   isFavorite,
   isExpanded,
   isHighlighted = false,
+  photoIndex: controlledPhotoIndex,
+  onPhotoIndexChange,
   onToggleExpand,
+  onOpenExplorer,
   onToggleFavorite,
   onTrackWhatsApp,
   onTrackCall,
   onOpenCallFallback,
 }: PublicPropertyCardProps) {
-  const [photoIndex, setPhotoIndex] = useState(0);
+  const [localPhotoIndex, setLocalPhotoIndex] = useState(0);
   const [heartAnimating, setHeartAnimating] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const cardRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!shareOpen) return;
-    const handleOutside = (ev: globalThis.MouseEvent) => {
-      if (cardRef.current && !cardRef.current.contains(ev.target as Node)) {
-        setShareOpen(false);
-      }
-    };
-    const handleEsc = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setShareOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    window.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('keydown', handleEsc);
-    };
-  }, [shareOpen]);
 
   const photos = property.fotos.length > 0 ? property.fotos : [];
-  const safeIndex = photoIndex < photos.length ? photoIndex : 0;
+  const rawIndex = controlledPhotoIndex ?? localPhotoIndex;
+  const safeIndex = photos.length > 0 ? Math.min(rawIndex, photos.length - 1) : 0;
   const activePhoto = photos[safeIndex];
   const hasGallery = photos.length > 1;
+  const canPrev = hasGallery && safeIndex > 0;
+  const canNext = hasGallery && safeIndex < photos.length - 1;
 
   const isClosed = property.estado === 'Vendida' || property.estado === 'Rentada';
   const isReserved = property.estado === 'Apartada' || property.estado === 'En negociación';
+  const isExplorerMode = typeof onOpenExplorer === 'function';
+
+  const setPhotoIdx = (next: number) => {
+    const clamped = Math.max(0, Math.min(photos.length - 1, next));
+    if (onPhotoIndexChange) {
+      onPhotoIndexChange(property.id, clamped);
+    } else {
+      setLocalPhotoIndex(clamped);
+    }
+  };
 
   const handlePrevPhoto = (e: MouseEvent) => {
     e.stopPropagation();
-    if (!hasGallery) return;
-    setPhotoIndex((prev) => (prev - 1 + photos.length) % photos.length);
+    if (!canPrev) return;
+    setPhotoIdx(safeIndex - 1);
   };
 
   const handleNextPhoto = (e: MouseEvent) => {
     e.stopPropagation();
-    if (!hasGallery) return;
-    setPhotoIndex((prev) => (prev + 1) % photos.length);
+    if (!canNext) return;
+    setPhotoIdx(safeIndex + 1);
   };
 
   const handleHeartClick = (e: MouseEvent) => {
@@ -78,127 +75,21 @@ export function PublicPropertyCard({
     onToggleFavorite(property.id, property.folio);
   };
 
-  const buildDirectLink = () => {
-    const hashPath = `#/catalogo?propiedad=${encodeURIComponent(property.folio)}`;
-    if (typeof window === 'undefined') return hashPath;
-    return `${window.location.origin}${window.location.pathname}${hashPath}`;
+  const handleCardActivation = () => {
+    if (onOpenExplorer) {
+      onOpenExplorer(property);
+    } else {
+      onToggleExpand(property.id);
+    }
   };
 
   const buildWhatsAppHref = () => {
-    const priceText =
-      property.operacion === 'Renta'
-        ? `$${property.precio.toLocaleString('es-MX')} MXN/mes`
-        : `$${property.precio.toLocaleString('es-MX')} MXN`;
-    const msg = `Hola, quisiera obtener más información sobre ${property.titulo}, ${priceText}. Folio: ${property.folio}`;
+    const msg = `Hola, me interesa obtener información sobre ${property.titulo}, ${formatMXN(
+      property.precio,
+      property.operacion,
+    )}, folio ${property.folio}.`;
     return `https://wa.me/${OFFICIAL_CONTACTS.phoneDigits}?text=${encodeURIComponent(msg)}`;
   };
-
-  const buildShareWhatsAppHref = () => {
-    const msg = `Mira esta propiedad en ${property.zonaPublica}, San Luis Potosí: ${property.titulo} (${formatMXN(property.precio, property.operacion)}) ${buildDirectLink()}`;
-    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  };
-
-  const handleCopyLink = async (e: MouseEvent) => {
-    e.stopPropagation();
-    const url = buildDirectLink();
-    let copiedOk = false;
-
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(url);
-        copiedOk = true;
-      }
-    } catch {
-      copiedOk = false;
-    }
-
-    if (!copiedOk) {
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.setAttribute('readonly', '');
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        copiedOk = document.execCommand('copy');
-        document.body.removeChild(textarea);
-      } catch {
-        copiedOk = false;
-      }
-    }
-
-    if (copiedOk) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    }
-  };
-
-  const renderShareControl = (compact = false) => (
-    <div className="relative inline-flex" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setShareOpen((prev) => !prev);
-        }}
-        aria-expanded={shareOpen}
-        aria-label={`Compartir ${property.titulo}`}
-        className={`inline-flex items-center gap-1 rounded-md border border-outline-variant/80 bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap ${
-          compact ? 'px-2 py-1 text-[11px] font-medium' : 'px-2.5 py-1 text-label-sm font-medium'
-        }`}
-      >
-        <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-          share
-        </span>
-        <span>Compartir</span>
-      </button>
-
-      {shareOpen && (
-        <div
-          role="menu"
-          aria-label="Opciones para compartir"
-          className="absolute right-0 top-full mt-1.5 z-30 w-52 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg p-1.5 flex flex-col gap-1"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={handleCopyLink}
-            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-label-md text-on-surface hover:bg-surface-container-low transition-colors"
-          >
-            <span
-              className={`material-symbols-outlined text-body-lg ${
-                copied ? 'text-emerald-700' : 'text-primary'
-              }`}
-              aria-hidden="true"
-            >
-              {copied ? 'check' : 'content_copy'}
-            </span>
-            <span className={copied ? 'text-emerald-800 font-semibold' : ''}>
-              {copied ? '¡Enlace copiado!' : 'Copiar enlace'}
-            </span>
-          </button>
-
-          <a
-            role="menuitem"
-            href={buildShareWhatsAppHref()}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShareOpen(false);
-            }}
-            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-label-md text-on-surface hover:bg-surface-container-low transition-colors"
-          >
-            <span className="material-symbols-outlined text-body-lg text-emerald-700" aria-hidden="true">
-              chat
-            </span>
-            <span>Enviar por WhatsApp</span>
-          </a>
-        </div>
-      )}
-    </div>
-  );
 
   const renderAttributes = (compactMobile = false) => {
     const items: { icon: string; text: string; title: string }[] = [];
@@ -227,7 +118,7 @@ export function PublicPropertyCard({
 
     if (compactMobile) {
       return (
-        <div className="flex flex-wrap items-center gap-3 text-on-surface-variant">
+        <div className="flex flex-wrap items-center gap-2.5 text-on-surface-variant">
           {items.map((item) => (
             <span key={item.title} className="inline-flex items-center gap-1" title={item.title}>
               <span className="material-symbols-outlined text-body-md" aria-hidden="true">
@@ -260,22 +151,21 @@ export function PublicPropertyCard({
 
   return (
     <article
-      ref={cardRef}
       id={`property-card-${property.id}`}
       data-folio={property.folio}
-      onClick={() => onToggleExpand(property.id)}
-      className={`group relative cursor-pointer bg-surface-container-lowest rounded-xl border transition-all duration-150 ${
+      onClick={handleCardActivation}
+      className={`group cursor-pointer bg-surface-container-lowest rounded-xl border overflow-hidden transition-all duration-150 ${
         isHighlighted
           ? 'border-red-700 ring-2 ring-red-700/25 shadow-md'
-          : isExpanded
+          : !isExplorerMode && isExpanded
             ? 'border-secondary shadow-sm'
-            : 'border-outline-variant/70 hover:border-secondary/70 hover:shadow-xs'
+            : 'border-outline-variant/80 hover:border-secondary/80 hover:shadow-xs'
       }`}
     >
       {/* Top Card Layout: Horizontal on mobile, Vertical on md+ */}
       <div className="flex items-stretch gap-2.5 min-[380px]:gap-3 p-2 md:flex-col md:p-0 md:gap-0">
-        {/* Image Container with Gallery Controls & Heart */}
-        <div className="relative w-[104px] min-[380px]:w-[120px] sm:w-[124px] min-h-[108px] shrink-0 rounded-md overflow-hidden bg-surface-container-high md:w-full md:aspect-[16/10] md:rounded-none md:rounded-t-[11px]">
+        {/* Image Container with Finite Gallery Controls & Heart */}
+        <div className="relative w-[104px] min-[380px]:w-[120px] sm:w-[124px] min-h-[112px] shrink-0 rounded-md overflow-hidden bg-surface-container-high md:w-full md:aspect-[16/10] md:rounded-none">
           <PropertyImage
             src={activePhoto?.url ?? ''}
             alt={`${property.tipo} en ${property.zonaPublica}, San Luis Potosí`}
@@ -285,7 +175,7 @@ export function PublicPropertyCard({
             }`}
           />
 
-          {/* Top-left Desktop Type + Status Chromatic Highlight (REQ-UI-001, REQ-CAT-003) */}
+          {/* Top-left Desktop Type + Modality Highlight (REQ-UI-001, REQ-CAT-003) */}
           <div className="hidden md:flex items-center gap-1.5 absolute top-3 left-3 z-10">
             <span className="rounded-full bg-surface-container-lowest/95 text-on-surface px-3 py-1 text-label-sm font-semibold shadow-xs">
               {property.tipo}
@@ -302,7 +192,7 @@ export function PublicPropertyCard({
             <span
               className={`absolute bottom-2 left-2 md:bottom-3 md:left-3 z-10 rounded-md px-2 py-0.5 text-label-sm font-medium shadow-xs ${
                 isClosed
-                  ? 'bg-primary/90 text-on-primary'
+                  ? 'bg-zinc-900/90 text-white'
                   : 'bg-secondary-container text-on-secondary-container'
               }`}
             >
@@ -310,30 +200,34 @@ export function PublicPropertyCard({
             </span>
           )}
 
-          {/* Gallery Arrows (REQ-GAL-001: only when >1 photo, stopPropagation) */}
+          {/* Finite Gallery Arrows (only shown when navigation in that direction is available) */}
           {hasGallery && (
             <>
-              <button
-                type="button"
-                onClick={handlePrevPhoto}
-                aria-label="Fotografía anterior"
-                className="absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-primary/55 hover:bg-primary/80 text-on-primary flex items-center justify-center transition-colors"
-              >
-                <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                  chevron_left
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={handleNextPhoto}
-                aria-label="Siguiente fotografía"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-primary/55 hover:bg-primary/80 text-on-primary flex items-center justify-center transition-colors"
-              >
-                <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                  chevron_right
-                </span>
-              </button>
-              <span className="hidden md:inline-block absolute bottom-2.5 right-3 z-10 rounded-full bg-primary/65 text-on-primary px-2 py-0.5 font-mono text-[11px] tabular-nums">
+              {canPrev && (
+                <button
+                  type="button"
+                  onClick={handlePrevPhoto}
+                  aria-label="Fotografía anterior"
+                  className="absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors"
+                >
+                  <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                    chevron_left
+                  </span>
+                </button>
+              )}
+              {canNext && (
+                <button
+                  type="button"
+                  onClick={handleNextPhoto}
+                  aria-label="Siguiente fotografía"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors"
+                >
+                  <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                    chevron_right
+                  </span>
+                </button>
+              )}
+              <span className="hidden md:inline-block absolute bottom-2.5 right-3 z-10 rounded-full bg-black/65 text-white px-2 py-0.5 font-mono text-[11px] tabular-nums">
                 {safeIndex + 1}/{photos.length}
               </span>
             </>
@@ -349,9 +243,9 @@ export function PublicPropertyCard({
                 : `Guardar ${property.titulo} en favoritos`
             }
             aria-pressed={isFavorite}
-            className={`absolute top-2 right-2 md:top-3 md:right-3 z-10 w-8 h-8 rounded-full bg-primary/45 hover:bg-primary/75 flex items-center justify-center transition-transform duration-150 ${
+            className={`absolute top-2 right-2 md:top-3 md:right-3 z-10 w-8 h-8 rounded-full bg-black/45 hover:bg-black/75 flex items-center justify-center transition-transform duration-150 ${
               heartAnimating ? 'scale-125' : 'scale-100'
-            } ${isFavorite ? 'text-red-500' : 'text-on-primary'}`}
+            } ${isFavorite ? 'text-red-500' : 'text-white'}`}
           >
             <span
               className="material-symbols-outlined text-body-lg"
@@ -364,7 +258,7 @@ export function PublicPropertyCard({
         </div>
 
         {/* Mobile Compact Info (< md) */}
-        <div className="flex-1 min-w-0 py-1 flex flex-col justify-between gap-1.5 md:hidden">
+        <div className="flex-1 min-w-0 py-0.5 flex flex-col justify-between gap-1.5 md:hidden">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-1.5 text-label-sm font-medium text-secondary">
               <span>{property.tipo}</span>
@@ -387,29 +281,47 @@ export function PublicPropertyCard({
               {formatMXN(property.precio, property.operacion)}
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
             {renderAttributes(true)}
-            {renderShareControl(true)}
+            {/* Unified WhatsApp "Obtener información" single action (REQ-CON-001) */}
+            <a
+              href={buildWhatsAppHref()}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTrackWhatsApp(property.folio);
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-body-md shrink-0" aria-hidden="true">
+                chat
+              </span>
+              <span>Obtener información</span>
+            </a>
           </div>
         </div>
 
-        {/* Mobile Expand Toggle Button */}
-        <div className="flex items-center shrink-0 pr-0.5 sm:pr-1 md:hidden">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleExpand(property.id);
-            }}
-            aria-expanded={isExpanded}
-            aria-label={isExpanded ? `Contraer ${property.titulo}` : `Expandir ${property.titulo}`}
-            className="w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container-low transition-colors"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              {isExpanded ? 'expand_less' : 'expand_more'}
-            </span>
-          </button>
-        </div>
+        {/* Mobile Expand Toggle Button (Landing inline mode only) */}
+        {!isExplorerMode && (
+          <div className="flex items-center shrink-0 pr-0.5 sm:pr-1 md:hidden">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand(property.id);
+              }}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? `Contraer ${property.titulo}` : `Expandir ${property.titulo}`}
+              className="w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container-low transition-colors"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                {isExpanded ? 'expand_less' : 'expand_more'}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Desktop Footer (md+) */}
         <div className="hidden md:flex flex-col gap-2.5 p-4">
@@ -435,19 +347,32 @@ export function PublicPropertyCard({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant/40">
-            <span className="font-mono text-[11px] text-on-surface-variant">
-              {property.folio}
-            </span>
-            {renderShareControl(false)}
+            <span className="font-mono text-[11px] text-on-surface-variant">{property.folio}</span>
+            {/* Unified WhatsApp "Obtener información" single action (REQ-CON-001) */}
+            <a
+              href={buildWhatsAppHref()}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTrackWhatsApp(property.folio);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-label-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-body-md shrink-0" aria-hidden="true">
+                chat
+              </span>
+              <span>Obtener información</span>
+            </a>
           </div>
         </div>
       </div>
 
-      {/* IN-PLACE EXPANSION (REQ-CAT-002: stays open independently per card, no separate pages) */}
-      {isExpanded && (
+      {/* IN-PLACE EXPANSION (Landing mode only; Catalog uses Reels Explorer per Adenda 02 REQ-CAT-002) */}
+      {!isExplorerMode && isExpanded && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="border-t border-outline-variant/60 bg-surface-container-low/65 rounded-b-[11px] p-4 flex flex-col gap-3 cursor-default"
+          className="border-t border-outline-variant/60 bg-surface-container-low/75 p-4 flex flex-col gap-3 cursor-default"
         >
           <div className="flex items-center justify-between gap-2 text-label-sm text-on-surface-variant">
             <span className="font-mono text-mono-sm text-on-surface">{property.folio}</span>
@@ -467,7 +392,6 @@ export function PublicPropertyCard({
             {property.descripcion}
           </p>
 
-          {/* Extra type-specific attributes (no zeros for unknown) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-label-sm text-on-surface pt-0.5">
             {property.m2Terreno !== null && (
               <span className="tabular-nums">Terreno: {property.m2Terreno} m²</span>
@@ -491,7 +415,6 @@ export function PublicPropertyCard({
             </p>
           )}
 
-          {/* Contextual WhatsApp & Llamar Actions (REQ-CON-001, REQ-CON-002) */}
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             <a
               href={buildWhatsAppHref()}
@@ -510,7 +433,6 @@ export function PublicPropertyCard({
               href={`tel:+${OFFICIAL_CONTACTS.phoneDigits}`}
               onClick={(e) => {
                 onTrackCall(property.folio);
-                // On desktop browsers without tel handler, also surface helper modal cleanly
                 if (typeof window !== 'undefined' && window.innerWidth >= 768) {
                   e.preventDefault();
                   onOpenCallFallback(property.folio);

@@ -109,12 +109,12 @@ function PropertyMarkerItem({
     >
       {showFilteredLabel ? (
         <div
-          className={`inline-flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 text-white font-body font-bold text-[11px] leading-none shadow-md transition-transform duration-150 cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 font-body font-bold text-[11px] leading-none shadow-md transition-transform duration-150 cursor-pointer whitespace-nowrap ${
             isSelected
-              ? 'bg-red-700 scale-110 ring-2 ring-red-200'
+              ? 'bg-red-700 text-white scale-110 ring-2 ring-red-200'
               : isHovered
-                ? 'bg-secondary scale-105'
-                : 'bg-primary-container'
+                ? 'bg-secondary text-on-secondary scale-105'
+                : 'bg-primary-container text-on-primary-container'
           }`}
         >
           <span>{getTypeShortLabel(property.tipo)}</span>
@@ -125,12 +125,12 @@ function PropertyMarkerItem({
         </div>
       ) : (
         <div
-          className={`flex items-center justify-center rounded-full border-2 border-white text-white font-body font-bold shadow-md transition-transform duration-150 cursor-pointer ${
+          className={`flex items-center justify-center rounded-full border-2 border-white font-body font-bold shadow-md transition-transform duration-150 cursor-pointer ${
             isSelected
-              ? 'w-9 h-9 bg-red-700 scale-110 text-xs'
+              ? 'w-9 h-9 bg-red-700 text-white scale-110 text-xs'
               : isHovered
-                ? 'w-8 h-8 bg-secondary scale-105 text-xs'
-                : 'w-[30px] h-[30px] bg-primary-container text-xs'
+                ? 'w-8 h-8 bg-secondary text-on-secondary scale-105 text-xs'
+                : 'w-[30px] h-[30px] bg-primary-container text-on-primary-container text-xs'
           }`}
         >
           {getTypeShortLabel(property.tipo)}
@@ -391,7 +391,7 @@ function GoogleMapInner({
             }}
             radius={zoneInfo.radius}
             strokeColor="#1B2A4A"
-            strokeOpacity={0.55}
+            strokeOpacity={0.6}
             strokeWeight={1.5}
             fillColor="#1B2A4A"
             fillOpacity={0.07}
@@ -410,7 +410,7 @@ function GoogleMapInner({
             strokeOpacity={0.85}
             strokeWeight={1.5}
             fillColor="#EF4444"
-            fillOpacity={0.14}
+            fillOpacity={0.16}
           />
         )}
 
@@ -439,8 +439,10 @@ function GoogleMapInner({
                   }}
                 >
                   <div
-                    className={`rounded-full border-2 border-white px-2.5 py-1 text-xs font-semibold text-white whitespace-nowrap shadow-md cursor-pointer ${
-                      hasSelected ? 'bg-red-700' : 'bg-primary'
+                    className={`rounded-full border-2 border-white px-2.5 py-1 text-xs font-semibold whitespace-nowrap shadow-md cursor-pointer ${
+                      hasSelected
+                        ? 'bg-red-700 text-white'
+                        : 'bg-primary-container text-on-primary-container'
                     }`}
                   >
                     {zona} ({group.length})

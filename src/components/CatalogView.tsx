@@ -11,6 +11,7 @@ import { PublicPropertyCard } from './PublicPropertyCard';
 import { SanLuisMap } from './SanLuisMap';
 import { ContactSection } from './ContactSection';
 import { ContactModalMode } from './ContactModal';
+import { CatalogReelsExplorer } from './CatalogReelsExplorer';
 
 interface CatalogViewProps {
   filters: CatalogFilters;
@@ -56,18 +57,17 @@ export function CatalogView({
   const [selectedMapPropertyId, setSelectedMapPropertyId] = useState<string | null>(
     focusedPropertyId,
   );
+  const [explorerPropertyId, setExplorerPropertyId] = useState<string | null>(
+    focusedPropertyId,
+  );
+  const [galleryIndices, setGalleryIndices] = useState<Record<string, number>>({});
   const [mapBoundIds, setMapBoundIds] = useState<Set<string> | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!focusedPropertyId) return;
     setSelectedMapPropertyId(focusedPropertyId);
-    const timer = setTimeout(() => {
-      document
-        .getElementById(`property-card-${focusedPropertyId}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 150);
-    return () => clearTimeout(timer);
+    setExplorerPropertyId(focusedPropertyId);
   }, [focusedPropertyId]);
 
   const availableZones = useMemo(
@@ -193,22 +193,9 @@ export function CatalogView({
   }, [publicProperties, filters, favorites]);
 
   const filteredProperties = useMemo(() => {
-    const list =
-      !showMap || !mapBoundIds
-        ? baseFilteredProperties
-        : baseFilteredProperties.filter((p) => mapBoundIds.has(p.id));
-
-    if (!selectedMapPropertyId) return list;
-
-    const selectedIdx = list.findIndex((p) => p.id === selectedMapPropertyId);
-    if (selectedIdx <= 0) return list;
-
-    return [
-      list[selectedIdx],
-      ...list.slice(0, selectedIdx),
-      ...list.slice(selectedIdx + 1),
-    ];
-  }, [baseFilteredProperties, showMap, mapBoundIds, selectedMapPropertyId]);
+    if (!showMap || !mapBoundIds) return baseFilteredProperties;
+    return baseFilteredProperties.filter((p) => mapBoundIds.has(p.id));
+  }, [baseFilteredProperties, showMap, mapBoundIds]);
 
   const handleBoundsFilter = useCallback((nextIds: Set<string> | null) => {
     setMapBoundIds((prev) => {
@@ -223,21 +210,23 @@ export function CatalogView({
   const displayedProperties = filteredProperties.slice(0, visibleCount);
   const hasMore = visibleCount < filteredProperties.length;
 
-  // When a marker on the map is clicked, move card to top of list, expand it, and ensure it's in view
+  // When a marker on the map is clicked, resolve its batch if needed and open Reels Explorer focused on it (REQ-MAP-001, CA-MAP-EXP-01)
   const handleSelectFromMap = useCallback(
     (prop: PublicProperty) => {
       setSelectedMapPropertyId(prop.id);
-      if (!expandedIds.includes(prop.id)) {
-        onToggleExpand(prop.id, prop.folio);
+      const idx = filteredProperties.findIndex((p) => p.id === prop.id);
+      if (idx !== -1 && idx >= visibleCount) {
+        const neededBatches = Math.ceil((idx + 1) / 12) * 12;
+        onVisibleCountChange(neededBatches);
       }
-      setTimeout(() => {
-        document
-          .getElementById(`property-card-${prop.id}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 100);
+      setExplorerPropertyId(prop.id);
     },
-    [expandedIds, onToggleExpand],
+    [filteredProperties, visibleCount, onVisibleCountChange],
   );
+
+  const handleGalleryIndexChange = useCallback((propertyId: string, nextIndex: number) => {
+    setGalleryIndices((prev) => ({ ...prev, [propertyId]: nextIndex }));
+  }, []);
 
   const showVentaRange =
     filters.operaciones.length === 0 ||
@@ -337,7 +326,7 @@ export function CatalogView({
             </button>
           </nav>
 
-          {/* Mobile: Logo + Vender only (REQ-NAV-001) */}
+          {/* Mobile: Logo + Vender */}
           <button
             type="button"
             onClick={onGoSell}
@@ -747,7 +736,10 @@ export function CatalogView({
                 isFavorite={!!favorites[prop.id]}
                 isExpanded={expandedIds.includes(prop.id)}
                 isHighlighted={selectedMapPropertyId === prop.id}
+                photoIndex={galleryIndices[prop.id] ?? 0}
+                onPhotoIndexChange={handleGalleryIndexChange}
                 onToggleExpand={(id) => onToggleExpand(id, prop.folio)}
+                onOpenExplorer={(selected) => setExplorerPropertyId(selected.id)}
                 onToggleFavorite={toggleFavorite}
                 onTrackWhatsApp={(folio) => trackEvent({ tipo: 'whatsapp_click', folio })}
                 onTrackCall={(folio) => trackEvent({ tipo: 'call_click', folio })}
@@ -785,10 +777,35 @@ export function CatalogView({
         </div>
       </main>
 
+      {/* Immersive Reels-Style Catalog Explorer (Adenda 02 REQ-CAT-002) */}
+      {explorerPropertyId && displayedProperties.length > 0 && (
+        <CatalogReelsExplorer
+          properties={displayedProperties}
+          totalCount={filteredProperties.length}
+          hasMore={hasMore}
+          onLoadMore={() => onVisibleCountChange(visibleCount + 12)}
+          initialPropertyId={explorerPropertyId}
+          favorites={favorites}
+          galleryIndices={galleryIndices}
+          onGalleryIndexChange={handleGalleryIndexChange}
+          onToggleFavorite={toggleFavorite}
+          onTrackPropertyView={(folio) => trackEvent({ tipo: 'property_view', folio })}
+          onTrackWhatsApp={(folio) => trackEvent({ tipo: 'whatsapp_click', folio })}
+          onTrackCall={(folio) => trackEvent({ tipo: 'call_click', folio })}
+          onOpenContactSection={() => {
+            setExplorerPropertyId(null);
+            setTimeout(() => {
+              document.getElementById('contacto')?.scrollIntoView({ behavior: 'smooth' });
+            }, 80);
+          }}
+          onClose={() => setExplorerPropertyId(null)}
+        />
+      )}
+
       {/* Mobile Full Filter Bottom Sheet (REQ-FIL-001) */}
       {mobileSheetOpen && (
         <div
-          className="fixed inset-0 z-50 md:hidden flex items-end bg-primary/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 md:hidden flex items-end bg-black/60 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Filtros del catálogo"
