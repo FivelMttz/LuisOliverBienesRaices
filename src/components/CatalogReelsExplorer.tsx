@@ -49,7 +49,6 @@ interface ReelSlideProps {
   onTrackWhatsApp: (folio: string) => void;
   onTrackCall: (folio: string) => void;
   onUserNavigate: () => void;
-  onDescriptionToggle: (expanded: boolean) => void;
 }
 
 function ReelSlide({
@@ -62,7 +61,6 @@ function ReelSlide({
   onTrackWhatsApp,
   onTrackCall,
   onUserNavigate,
-  onDescriptionToggle,
 }: ReelSlideProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [descExpanded, setDescExpanded] = useState(false);
@@ -160,13 +158,13 @@ function ReelSlide({
       <div
         ref={setTrackElement}
         onScroll={handleHorizontalScroll}
-        className="w-full h-full flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
+        className="w-full h-full flex overflow-x-auto overscroll-x-contain snap-x snap-mandatory no-scrollbar"
         role="region"
         aria-roledescription="carrusel"
         aria-label={`Galería de ${property.titulo}`}
       >
         {photos.length === 0 ? (
-          <div className="w-full h-full shrink-0 snap-center">
+          <div className="w-full h-full shrink-0 snap-center snap-always">
             <PropertyImage
               src=""
               alt={`${property.tipo} en ${property.zonaPublica}, San Luis Potosí`}
@@ -176,7 +174,7 @@ function ReelSlide({
           </div>
         ) : (
           photos.map((photo, idx) => (
-            <div key={photo.id} className="w-full h-full shrink-0 snap-center flex items-center justify-center bg-zinc-950">
+            <div key={photo.id} className="w-full h-full shrink-0 snap-center snap-always flex items-center justify-center bg-zinc-950">
               <PropertyImage
                 src={photo.url}
                 alt={`${property.titulo} - fotografía ${idx + 1} de ${photos.length}`}
@@ -363,7 +361,7 @@ function ReelSlide({
           <div className="flex flex-col items-start gap-1 mt-0.5">
             <div
               className={`text-body-md text-white/90 leading-relaxed ${
-                descExpanded ? 'max-h-32 overflow-y-auto pr-1' : 'line-clamp-2'
+                descExpanded ? 'max-h-32 overflow-y-auto overscroll-y-contain pr-1' : 'line-clamp-2'
               }`}
             >
               {property.descripcion}
@@ -371,11 +369,7 @@ function ReelSlide({
             {hasLongDescription && (
               <button
                 type="button"
-                onClick={() => {
-                  const next = !descExpanded;
-                  setDescExpanded(next);
-                  onDescriptionToggle(next);
-                }}
+                onClick={() => setDescExpanded((prev) => !prev)}
                 className="text-label-sm font-semibold text-amber-200 hover:text-white underline underline-offset-2 py-0.5"
               >
                 {descExpanded ? 'Ver menos' : 'Ver más'}
@@ -424,7 +418,6 @@ export function CatalogReelsExplorer({
     properties.findIndex((p) => p.id === initialPropertyId),
   );
   const [activeIndex, setActiveIndex] = useState(initialIdx);
-  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [showHint, setShowHint] = useState(() => !hasSeenNavigationHint());
 
   const dismissHint = useCallback(() => {
@@ -472,7 +465,6 @@ export function CatalogReelsExplorer({
             const idx = properties.findIndex((p) => p.id === propId);
             if (idx !== -1) {
               setActiveIndex(idx);
-              setDescriptionExpanded(false);
               const prop = properties[idx];
               if (prop && !viewedFoliosRef.current.has(prop.folio)) {
                 viewedFoliosRef.current.add(prop.folio);
@@ -673,9 +665,7 @@ export function CatalogReelsExplorer({
             dismissHint();
           }
         }}
-        className={`w-full h-[100dvh] md:w-[min(900px,88vw)] md:h-[min(86vh,760px)] overflow-y-auto no-scrollbar ${
-          descriptionExpanded ? 'snap-none' : 'snap-y snap-proximity md:snap-mandatory'
-        }`}
+        className="w-full h-[100dvh] md:w-[min(900px,88vw)] md:h-[min(86vh,760px)] overflow-y-auto overscroll-y-contain snap-y snap-mandatory no-scrollbar"
       >
         {properties.map((prop) => (
           <div
@@ -697,13 +687,12 @@ export function CatalogReelsExplorer({
               onTrackWhatsApp={onTrackWhatsApp}
               onTrackCall={onTrackCall}
               onUserNavigate={dismissHint}
-              onDescriptionToggle={setDescriptionExpanded}
             />
           </div>
         ))}
 
         {/* End of Loaded Batch / Results Slide (12 + 12 batching, no infinite scroll, direct contact) */}
-        <div className="w-full min-h-[240px] md:h-[260px] snap-start flex flex-col items-center justify-center gap-4 px-6 py-10 text-center bg-zinc-950 text-white md:rounded-2xl md:border md:border-white/15 md:mt-3">
+        <div className="w-full h-[100dvh] md:h-[min(86vh,760px)] snap-start snap-always shrink-0 flex flex-col items-center justify-center gap-4 px-6 py-10 text-center bg-zinc-950 text-white md:rounded-2xl md:border md:border-white/15">
           {hasMore ? (
             <>
               <p className="text-body-md text-white/80">
