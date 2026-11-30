@@ -83,8 +83,8 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 66: Implementar la captura de eventos (site_visit, property_view, favorite, whatsapp_click, call_click, lead_submitted).
 [x] Misión 67: Crear las vistas y consultas agregadas para el Tablero de Indicadores del panel administrativo.
 🔄 FASE 14: Migración de Datos de Inventario
-[ ] Misión 68: Crear y ejecutar script de migración para poblar PostgreSQL con el inventario inicial validado.
-[ ] Misión 69: Verificar la correcta asociación de galerías, ubicaciones, precios y estados.
+[x] Misión 68: Crear y ejecutar script de migración para poblar PostgreSQL con el inventario inicial validado.
+[x] Misión 69: Verificar la correcta asociación de galerías, ubicaciones, precios y estados.
 🧪 FASE 15: Pruebas y Control de Calidad
 [ ] Misión 70: Ejecutar pruebas funcionales de lectura pública, filtros, autenticación y CRUD administrativo.
 [ ] Misión 71: Verificar el cumplimiento de políticas RLS impidiendo accesos indebidos a datos privados.
