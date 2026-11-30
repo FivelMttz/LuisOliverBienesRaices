@@ -31,3 +31,62 @@ Registro cronológico de misiones completadas conforme a `TODO_V1.md` y la regla
 - **Misión 27 (`settings` + `analytics_events`)**: `20260101000800_create_settings.sql` (key-valor jsonb + trigger) y `20260101000900_create_analytics_events.sql` (`CHECK` de event_type + índices de agregación). Artefactos: `supabase/migrations/20260101000800_create_settings.sql`, `supabase/migrations/20260101000900_create_analytics_events.sql`.
 - **Misión 28 (índices de búsqueda)**: `20260101001000_create_search_indexes.sql`; índices por ciudad, precio, estado, tipo, operación, asesor, compuesto `(operation, property_type, city, status)`, parcial de destacadas y GIN de búsqueda textual en español. Artefacto: `supabase/migrations/20260101001000_create_search_indexes.sql`.
 - Verificación: 9 tablas con orden de FKs correcto, todos los `CHECK` alineados con `docs/database-design.md` y sin exponer claves privadas. TODO_V1.md marcó Misiones 20–28 en `[x]`.
+
+---
+
+## FASE 4 — Configuración e Integración de Supabase (Misiones 29–31)
+
+- **Misión 29**: Instalada la dependencia oficial `@supabase/supabase-js@^2.119.2` (con `--legacy-peer-deps`, alineado al CI). Artefacto: `package.json`.
+- **Misión 30**: Creado `src/services/supabaseClient.ts` que valida la existencia de `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`, lanza error explícito si faltan y bloquea claves `service_role`. Verificado con `tsc --noEmit` (exit 0). Artefacto: `src/services/supabaseClient.ts`.
+- **Misión 31**: Actualizado `.env.example` con plantillas `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`, conservando `VITE_GOOGLE_MAPS_API_KEY`, `GEMINI_API_KEY` y `APP_URL`. Artefacto: `.env.example`.
+
+---
+
+## FASE 5 — Tipos de TypeScript (Misiones 32–34)
+
+- **Misión 32**: Creado `src/types/database.types.ts` en formato compatible con `supabase gen types`, con las 9 tablas (Row/Insert/Update), sus restricciones (uniones de tipos derivadas de los `CHECK`) y relaciones/FKs alineadas con `docs/database-design.md` y `supabase/migrations/`. Incluye helpers `Tables`/`TablesInsert`/`TablesUpdate` y tipo `Database`. Verificado con `tsc --noEmit` (exit 0). Artefacto: `src/types/database.types.ts`.
+- **Misión 33**: Actualizado `src/services/supabaseClient.ts` para tipar el cliente como `SupabaseClient<Database>` usando `createClient<Database>`; sin `any`. Verificado con `tsc --noEmit` (exit 0). Artefacto: `src/services/supabaseClient.ts`.
+- **Misión 34**: Creado `src/types/mappers.ts` con mapeadores DB row ↔ interfaces de dominio (`mapPublicProperty`, `mapProperty`, `mapImage`, `mapLeadToRequest`, `mapSettingsToRecord` y conversores enum ES↔EN). Se añadieron alias por tabla en `database.types.ts`. NO se modificó `domain.ts` ni componentes React (compatibilidad total con la UI). Verificado con `tsc --noEmit` (exit 0). Artefactos: `src/types/mappers.ts`, `src/types/database.types.ts`.
+- **Verificación FASE 5**: `npx tsc --noEmit` sobre todo el proyecto terminó con exit 0. Cliente tipado con `Database`, sin `any`, y mapeadores listos para la capa de servicios (FASE 6). TODO_V1.md marcó Misiones 32–34 en `[x]`.
+
+---
+
+## FASE 6 — Capa de Servicios Organizada (Misiones 35–41)
+
+- **Misión 35 (`propertyService`)**: Creado `src/services/propertyService.ts` con `listPublishedProperties` (filtros por operación/tipo/ciudad/precio/recámaras/baños + búsqueda `ilike` + paginación por `range`), `getPropertyBySlug` (con imágenes y datos privados opcionales), `createProperty`/`updateProperty`/`deleteProperty` y `ServiceError` unificado. Usa cliente tipado y mapeadores. Artefacto: `src/services/propertyService.ts`.
+- **Misión 36 (`propertyImageService`)**: Creado `src/services/propertyImageService.ts` con resolución de URLs públicas (`getPublicImageUrl`), listado de metadatos/fotos, registro y actualización de metadatos, `setCoverImage` (portada única), `reorderImages` y eliminación. Bucket `property-images`. Artefacto: `src/services/propertyImageService.ts`.
+- **Misión 37 (`leadService`)**: Creado `src/services/leadService.ts` con `createLead` (registro público), `listLeads` (filtros estado/asesor/propiedad + paginación), `getLead`, `updateLeadStatus`, `assignLead` y `updateLead` genérico. Manejo explícito con `ServiceError`. Artefacto: `src/services/leadService.ts`.
+- **Misión 38 (`appointmentService`)**: Creado `src/services/appointmentService.ts` con `createAppointment`, `listAppointments` (filtros por asesor/propiedad/lead/estado/rango temporal), `getAppointment`, `updateAppointment`, `cancelAppointment` y `deleteAppointment`. Artefacto: `src/services/appointmentService.ts`.
+- **Misión 39 (`profileService`)**: Creado `src/services/profileService.ts` con `listProfiles` (filtros rol/activo), `getProfile`, `createProfile` (id = auth.users), `updateProfile`, `setProfileActive` y `setProfileRole`. La creación de cuentas de Auth queda para FASE 9. Artefacto: `src/services/profileService.ts`.
+- **Misión 40 (`analyticsService`)**: Creado `src/services/analyticsService.ts` con `trackEvent` (registro), `listEvents` (filtros por tipo/propiedad/rango), `countEvents` y `summarizeByType` (agregación por tipo para el tablero). Artefacto: `src/services/analyticsService.ts`.
+- **Misión 41 (`settingsService`)**: Creado `src/services/settingsService.ts` con `listSettings`, `getSettingsRecord`, `getSetting`, `upsertSetting` (onConflict 'key'), `upsertManySettings` y `deleteSetting`. Artefacto: `src/services/settingsService.ts`.
+- **Verificación FASE 6**: `npx tsc --noEmit` sobre todo el proyecto terminó exit 0 tras cada servicio. No se modificaron componentes ni `domain.ts`. TODO_V1.md marcó Misiones 35–41 en `[x]`.
+
+---
+
+## FASE 7 — Migración del Catálogo Inmobiliario (Misiones 42–46)
+
+- **Misión 42 (conectar catálogo a PostgreSQL)**: Creado `src/services/catalogSource.ts` (`isSupabaseCatalogEnabled`, `fetchPublicCatalog` con paginación y fallback). Integrado en `PlatformProvider` (`src/services/platformStore.tsx`) mediante estado `supabaseCatalog` + efecto de carga; `publicProperties` ahora prefiere datos de Supabase (sólo `status='published'`) y cae a la proyección local saneada si no hay configuración o falla. NO se modificaron componentes ni `domain.ts` (UI intacta). Artefactos: `src/services/catalogSource.ts`, `src/services/platformStore.tsx`.
+- **Misión 43 (filtros en tiempo real)**: Extendido `CatalogFilters` (`query`, `minSuperficie`, `maxSuperficie` opcionales, retrocompatibles). Añadida búsqueda textual (título/zona/descripción) y filtro de superficie (m²) al motor de filtrado (`baseFilteredProperties`) con `updateFiltersAndResetBatch`, `filterKey` y `activeFilterCount` actualizados; UI de búsqueda y superficie añadida al panel de escritorio con los tokens de diseño existentes. Operación/tipo/ciudad(zona)/precio/recámaras/baños ya existían. `tsc --noEmit` exit 0. Artefactos: `src/types/domain.ts`, `src/components/CatalogView.tsx`.
+- **Misión 44 (carga/paginación/estado vacío/errores)**: Expuesto `catalogStatus {loading, error, source}` desde `PlatformProvider`. En `CatalogView` se añadió skeleton de carga, banner discreto de error con fallback a datos locales, conservando la paginación existente ("Cargar más" con `visibleCount`) y el estado vacío con acción de restablecer/contactar. Sin alterar el diseño base. `tsc --noEmit` exit 0. Artefactos: `src/services/platformStore.tsx`, `src/components/CatalogView.tsx`.
+- **Misión 45 (sincronización mapa/tarjetas/detalle)**: Verificado que `SanLuisMap` (recibe `baseFilteredProperties`), las tarjetas (`displayedProperties`) y la vista de detalle (`selectedMapPropertyId`/`explorerPropertyId`) siguen derivando de `publicProperties`. Como `mapPublicProperty` entrega `ubicacionPublica` (lat/lng), `precio`, `zonaPublica`, `fotos`, `estado`, `destacada` y `publicadaEn` con la misma forma que `toPublicProperty`, la sincronización se preserva automáticamente con datos de Supabase. Sin cambios de UI. Artefacto: verificación (sin modificación de componentes).
+- **Misión 46 (desacoplar seedData como fallback explícito)**: Añadido `isSeedFallbackEnabled()` en `platformStore.tsx` (`import.meta.env.DEV || !isSupabaseCatalogEnabled()`). Los inicializadores de `properties` y `leads` ahora usan `SEED_*` SOLO cuando el fallback está habilitado (dev o sin Supabase); en producción con Supabase configurado arrancan vacíos y el catálogo público se alimenta de PostgreSQL. Configuración y staff conservan sus defaults (inofensivos). `resetSeedData` sigue disponible para Dirección como herramienta explícita. Build de producción (`vite build`) y `tsc --noEmit` exitosos. Artefacto: `src/services/platformStore.tsx`.
+- **Verificación FASE 7**: `tsc --noEmit` exit 0 y `vite build` ✓ (solo warnings preexistentes de tamaño de chunk). Catálogo conectado a Supabase con fallback local, filtros (incl. búsqueda textual y superficie), estados de carga/error/vacío/paginación, y sincronización mapa/tarjetas/detalle preservada. TODO_V1.md marcó Misiones 42–46 en `[x]`.
+
+---
+
+## FASE 8 — Migración del Panel Administrativo (Misiones 47–50)
+
+- **Misión 47 (CRUD reales de propiedades)**: Creado `src/services/adminPersistence.ts` (capa write-through tipada) que mapea `Property` de dominio → payloads DB y llama a `propertyService` (`createProperty`/`updateProperty`). Integrado en `platformStore.tsx`: `saveProperty` (alta, edición Dirección y revisión Asesor), `approvePendingRevision` y `updatePropertyStatus` ahora reflejan los cambios en Supabase (`void persist…`, no-op si no hay configuración). El estado local sigue siendo la fuente de la UI y el RBAC existente se preserva. `tsc --noEmit` exit 0. Artefactos: `src/services/adminPersistence.ts`, `src/services/platformStore.tsx`.
+- **Misión 48 (módulo de Leads)**: Conectado el flujo de leads a Supabase vía write-through: `submitSellerLead` persiste el nuevo lead (`persistLead` → `leadService.createLead`, mapeando zona/notas a `message`, `source:'web'`, `status:'new'`) y `updateLead` persiste cambios de estado/asignación/notas (`persistLeadUpdate` → `leadService.updateLead` con `status`/`agent_id`/`message`). El panel (`AdminRequests`) no cambió. `tsc --noEmit` exit 0. Artefacto: `src/services/platformStore.tsx`.
+- **Misión 49 (módulo de Usuarios)**: Conectadas las mutaciones de equipo a Supabase con write-through: `createStaffMember` (`persistProfile` → `profileService.createProfile`/`updateProfile`), `toggleStaffActive` (`persistProfileActive`) y `updateStaffRole` (`persistProfileRole`). Los helpers sólo actúan con ids UUID reales (`auth.users`); los ids locales `usr-*` se omiten hasta la FASE 9 (Auth). El panel (`AdminTeam`) no cambió. `tsc --noEmit` exit 0. Artefacto: `src/services/platformStore.tsx`.
+- **Misión 50 (módulo de Configuración)**: `updateSiteConfig` persiste la configuración en Supabase vía `persistSiteConfig` → `settingsService.upsertManySettings` (clave `site_config`, JSON completo del `SiteConfig`). El panel (`AdminSettings`) no cambió. `tsc --noEmit` exit 0. Artefacto: `src/services/platformStore.tsx`.
+- **Verificación FASE 8**: `tsc --noEmit` exit 0 y `vite build` ✓. Panel administrativo conectado a Supabase mediante capa write-through no invasiva (`adminPersistence.ts`), preservando el estado local como fuente de la UI, el RBAC y el diseño visual. TODO_V1.md marcó Misiones 47–50 en `[x]`.
+
+---
+
+## Ajustes previos a FASE 9 (sin nuevas misiones)
+
+- **Corrección de arranque sin `.env`**: `src/services/supabaseClient.ts` ahora es import-safe: no lanza excepción al importar; expone `isSupabaseConfigured()`, `getSupabase()` (nullable) y un proxy perezoso para `supabase` que sólo lanza `SupabaseConfigError` al usarse sin configuración. Se mantiene la **prohibición de `service_role`** (degrada a cliente desactivado). `src/services/catalogSource.ts` delega en `isSupabaseConfigured()`. Verificado por smoke test (importa sin `.env`, degrada a modo local) y por `tsc --noEmit`/`npm run build`.
+- **Trazabilidad**: Añadida la sección de **FASE 1** (Misiones 4–9) para completar la bitácora desde el inicio.
+- **Respaldo**: Commit de las Fases 4–8 + estos ajustes (incluye `package-lock.json`) empujado a `origin/main`.

@@ -215,6 +215,12 @@ export interface CatalogFilters {
   rentaPrecioMax: number | null;
   orden: 'recent' | 'price_desc' | 'price_asc';
   onlyFavorites: boolean;
+  /** Búsqueda textual libre (título, zona, descripción). Opcional. */
+  query?: string;
+  /** Superficie mínima en m² (construcción o terreno). Opcional. */
+  minSuperficie?: number | null;
+  /** Superficie máxima en m². Opcional. */
+  maxSuperficie?: number | null;
 }
 
 export function formatMXN(amount: number, operacion?: OperationType): string {

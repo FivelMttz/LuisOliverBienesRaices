@@ -51,7 +51,7 @@ export function CatalogView({
   onOpenContactModal,
   focusedPropertyId = null,
 }: CatalogViewProps) {
-  const { publicProperties, favorites, toggleFavorite, trackEvent } = usePlatform();
+  const { publicProperties, favorites, toggleFavorite, trackEvent, catalogStatus } = usePlatform();
 
   const [showMap, setShowMap] = useState(true);
   const [selectedMapPropertyId, setSelectedMapPropertyId] = useState<string | null>(
@@ -132,6 +132,9 @@ export function CatalogView({
       rentaPrecioMax: null,
       orden: 'recent',
       onlyFavorites: false,
+      query: '',
+      minSuperficie: null,
+      maxSuperficie: null,
     });
     onVisibleCountChange(12);
     setSelectedMapPropertyId(null);
@@ -142,6 +145,12 @@ export function CatalogView({
   const baseFilteredProperties = useMemo(() => {
     let list = publicProperties.filter((p) => {
       if (filters.onlyFavorites && !favorites[p.id]) return false;
+      // Búsqueda textual (título, zona, descripción). FASE 7, Misión 43.
+      const q = (filters.query ?? '').trim().toLowerCase();
+      if (q.length > 0) {
+        const haystack = `${p.titulo} ${p.zonaPublica} ${p.descripcion}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       if (filters.operaciones.length > 0 && !filters.operaciones.includes(p.operacion)) {
         return false;
       }
@@ -156,6 +165,17 @@ export function CatalogView({
       }
       if (filters.minBanos !== null) {
         if (p.banos === null || p.banos < filters.minBanos) return false;
+      }
+
+      // Superficie (m² construcción o terreno). FASE 7, Misión 43.
+      {
+        const minSup = filters.minSuperficie ?? null;
+        const maxSup = filters.maxSuperficie ?? null;
+        if (minSup !== null || maxSup !== null) {
+          const m2 = Math.max(p.m2Construccion ?? 0, p.m2Terreno ?? 0);
+          if (minSup !== null && m2 < minSup) return false;
+          if (maxSup !== null && m2 > maxSup) return false;
+        }
       }
 
       // Price range separated by modality (Venta/Preventa total vs Renta monthly)
@@ -257,6 +277,9 @@ export function CatalogView({
         rentaPrecioMin: filters.rentaPrecioMin,
         rentaPrecioMax: filters.rentaPrecioMax,
         onlyFavorites: filters.onlyFavorites,
+        query: filters.query ?? '',
+        minSuperficie: filters.minSuperficie ?? null,
+        maxSuperficie: filters.maxSuperficie ?? null,
       }),
     [
       filters.operaciones,
@@ -269,6 +292,9 @@ export function CatalogView({
       filters.rentaPrecioMin,
       filters.rentaPrecioMax,
       filters.onlyFavorites,
+      filters.query,
+      filters.minSuperficie,
+      filters.maxSuperficie,
     ],
   );
 
@@ -280,7 +306,9 @@ export function CatalogView({
     (filters.minBanos !== null ? 1 : 0) +
     (filters.ventaPrecioMin !== null || filters.ventaPrecioMax !== null ? 1 : 0) +
     (filters.rentaPrecioMin !== null || filters.rentaPrecioMax !== null ? 1 : 0) +
-    (filters.onlyFavorites ? 1 : 0);
+    (filters.onlyFavorites ? 1 : 0) +
+    ((filters.query ?? '').trim().length > 0 ? 1 : 0) +
+    (filters.minSuperficie != null || filters.maxSuperficie != null ? 1 : 0);
 
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-surface text-on-surface">
@@ -434,6 +462,23 @@ export function CatalogView({
 
         {/* Desktop Discreet Multi-Select Filter Panel (REQ-FIL-001, REQ-FIL-003) */}
         <div className="hidden md:flex flex-col gap-4 rounded-xl bg-surface-container-lowest border border-outline-variant/70 p-4">
+          {/* Búsqueda textual (FASE 7, Misión 43) */}
+          <label className="flex items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2">
+            <span className="material-symbols-outlined text-body-lg text-on-surface-variant" aria-hidden="true">
+              search
+            </span>
+            <input
+              type="search"
+              value={filters.query ?? ''}
+              onChange={(e) =>
+                updateFiltersAndResetBatch({ ...filters, query: e.target.value }, 'Búsqueda')
+              }
+              placeholder="Buscar por título, zona o descripción…"
+              aria-label="Buscar en el catálogo"
+              className="w-full bg-transparent text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none"
+            />
+          </label>
+
           <div className="flex flex-wrap items-center justify-between gap-4">
             {/* Operación */}
             <div className="flex items-center gap-2 flex-wrap">
@@ -566,9 +611,50 @@ export function CatalogView({
                   ))}
                 </div>
               </div>
+
+              {/* Superficie (m² construcción o terreno). FASE 7, Misión 43. */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-label-sm font-semibold text-on-surface-variant">
+                  Superficie (m²)
+                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Mín"
+                    value={filters.minSuperficie ?? ''}
+                    onChange={(e) =>
+                      updateFiltersAndResetBatch(
+                        {
+                          ...filters,
+                          minSuperficie: e.target.value ? Number(e.target.value) : null,
+                        },
+                        'Superficie',
+                      )
+                    }
+                    className="w-16 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-label-sm tabular-nums focus:border-secondary focus:outline-none"
+                  />
+                  <span className="text-on-surface-variant text-label-sm">–</span>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Máx"
+                    value={filters.maxSuperficie ?? ''}
+                    onChange={(e) =>
+                      updateFiltersAndResetBatch(
+                        {
+                          ...filters,
+                          maxSuperficie: e.target.value ? Number(e.target.value) : null,
+                        },
+                        'Superficie',
+                      )
+                    }
+                    className="w-16 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-label-sm tabular-nums focus:border-secondary focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Independent Price Ranges by Modality (REQ-FIL-003) */}
             <div className="lg:col-span-4 flex flex-col gap-2">
               {showVentaRange && (
                 <div className="flex flex-col gap-1">
@@ -701,8 +787,36 @@ export function CatalogView({
           />
         )}
 
-        {/* Catalog Grid / List + Empty State (REQ-FIL-002) */}
-        {displayedProperties.length === 0 ? (
+        {/* Estado de error de la fuente del catálogo (FASE 7, Misión 44) */}
+        {catalogStatus.error && catalogStatus.source === 'local' && (
+          <div className="rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-label-sm text-on-surface-variant flex items-center gap-2">
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              info
+            </span>
+            <span>
+              No se pudo conectar con el servidor del catálogo; mostrando datos locales.
+            </span>
+          </div>
+        )}
+
+        {/* Estado de carga (FASE 7, Misión 44) */}
+        {catalogStatus.loading && displayedProperties.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-5 items-start">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/3] bg-surface-container" />
+                <div className="p-4 flex flex-col gap-2">
+                  <div className="h-4 w-2/3 rounded bg-surface-container" />
+                  <div className="h-3 w-1/2 rounded bg-surface-container" />
+                  <div className="h-3 w-1/3 rounded bg-surface-container" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : displayedProperties.length === 0 ? (
           <div className="rounded-xl bg-surface-container-lowest border border-outline-variant p-8 text-center flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-headline-lg text-outline" aria-hidden="true">
               search_off

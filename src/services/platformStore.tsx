@@ -31,6 +31,29 @@ import {
   DEFAULT_SITE_CONFIG,
   simpleLocalHash,
 } from '../data/seedData';
+import { fetchPublicCatalog, isSupabaseCatalogEnabled } from './catalogSource';
+import {
+  persistProperty,
+  persistPropertyStatus,
+  persistLead,
+  persistLeadUpdate,
+  persistProfile,
+  persistProfileActive,
+  persistProfileRole,
+  persistSiteConfig,
+} from './adminPersistence';
+
+/**
+ * Determina si el catálogo semilla (seedData) debe usarse como FALLBACK.
+ * FASE 7, Misión 46: en producción con Supabase configurado, el seed NO se usa.
+ * Sólo se habilita como fallback explícito de desarrollo cuando:
+ *  - estamos en modo dev (`import.meta.env.DEV`), o
+ *  - Supabase no está configurado (no hay backend real que consultar).
+ */
+function isSeedFallbackEnabled(): boolean {
+  const dev = Boolean(import.meta.env.DEV);
+  return dev || !isSupabaseCatalogEnabled();
+}
 
 const STORAGE_KEYS = {
   properties: 'lobr_v1_properties',
@@ -110,6 +133,8 @@ interface ActionResult<T = void> {
 interface PlatformContextValue {
   // Public sanitized state
   publicProperties: PublicProperty[];
+  /** Estado de la fuente del catálogo (carga/errores). FASE 7, Misión 44. */
+  catalogStatus: { loading: boolean; error: string | null; source: 'local' | 'supabase' };
   config: SiteConfig;
   favorites: Record<string, boolean>;
   toggleFavorite: (propertyId: string, folio: string) => void;
@@ -163,10 +188,10 @@ const PlatformContext = createContext<PlatformContextValue | null>(null);
 
 export function PlatformProvider({ children }: { children: ReactNode }) {
   const [properties, setProperties] = useState<Property[]>(() =>
-    safeReadJson(STORAGE_KEYS.properties, SEED_PROPERTIES),
+    safeReadJson(STORAGE_KEYS.properties, isSeedFallbackEnabled() ? SEED_PROPERTIES : []),
   );
   const [leads, setLeads] = useState<LeadRequest[]>(() =>
-    safeReadJson(STORAGE_KEYS.leads, SEED_LEADS),
+    safeReadJson(STORAGE_KEYS.leads, isSeedFallbackEnabled() ? SEED_LEADS : []),
   );
   const [staff, setStaff] = useState<StaffUser[]>(() =>
     safeReadJson(STORAGE_KEYS.staff, SEED_STAFF),
@@ -189,6 +214,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   });
 
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  // Catálogo público proveniente de PostgreSQL (FASE 7).
+  // null = aún no cargado o Supabase no disponible → se usa la proyección local.
+  const [supabaseCatalog, setSupabaseCatalog] = useState<PublicProperty[] | null>(null);
+  // Estado de carga/error de la fuente del catálogo (FASE 7, Misión 44).
+  const [catalogStatus, setCatalogStatus] = useState<{
+    loading: boolean;
+    error: string | null;
+    source: 'local' | 'supabase';
+  }>({ loading: false, error: null, source: 'local' });
 
   useEffect(() => {
     const handleQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -219,6 +254,36 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     safeWriteJson(STORAGE_KEYS.favorites, favorites);
   }, [favorites]);
+
+  // Carga el catálogo publicado desde Supabase (si está configurado).
+  // Si no hay configuración o falla, se mantiene el fallback local (seed).
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogStatus({ loading: true, error: null, source: 'local' });
+    fetchPublicCatalog()
+      .then((result) => {
+        if (cancelled) return;
+        if (result.source === 'supabase') {
+          setSupabaseCatalog(result.data);
+          setCatalogStatus({ loading: false, error: null, source: 'supabase' });
+        } else {
+          // Sin Supabase o con error → se usa el fallback local.
+          setCatalogStatus({
+            loading: false,
+            error: result.error ?? null,
+            source: 'local',
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : 'Error al cargar el catálogo.';
+        setCatalogStatus({ loading: false, error: message, source: 'local' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const currentUser = useMemo(() => {
     if (!sessionUserId) return null;
@@ -291,7 +356,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   );
 
   // Strict public projection (REQ-CAT-003, REQ-MAP-002, REQ-SEC-001)
+  // Prefiere el catálogo de PostgreSQL cuando está disponible (FASE 7, M42);
+  // de lo contrario usa la proyección local saneada (fallback de desarrollo).
   const publicProperties = useMemo(() => {
+    if (supabaseCatalog !== null) {
+      return supabaseCatalog;
+    }
     return properties
       .filter((p) => {
         if (p.estado === 'Borrador' || p.estado === 'Retirada') return false;
@@ -301,7 +371,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         return true;
       })
       .map(toPublicProperty);
-  }, [properties]);
+  }, [properties, supabaseCatalog]);
 
   const submitSellerLead = useCallback(
     (input: LeadSubmissionInput): ActionResult<LeadRequest> => {
@@ -348,6 +418,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       }
 
       setLeads(nextLeads);
+      // Write-through a Supabase (Misión 48). No-op sin configuración.
+      void persistLead(newLead);
       trackEvent({
         tipo: 'lead_submitted',
         folio,
@@ -437,6 +509,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             pendingRevision: revision,
           };
           setProperties((prev) => prev.map((p) => (p.id === existing.id ? updated : p)));
+          // Write-through a Supabase (Misión 47). No-op sin configuración.
+          void persistProperty(updated, false);
           return { ok: true, data: updated };
         }
 
@@ -461,6 +535,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           pendingRevision: null,
         };
         setProperties((prev) => prev.map((p) => (p.id === existing.id ? updated : p)));
+        // Write-through a Supabase (Misión 47). No-op sin configuración.
+        void persistProperty(updated, false);
         return { ok: true, data: updated };
       }
 
@@ -485,6 +561,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         pendingRevision: null,
       };
       setProperties((prev) => [created, ...prev]);
+      // Write-through a Supabase (Misión 47). No-op sin configuración.
+      void persistProperty(created, true);
       return { ok: true, data: created };
     },
     [currentUser, properties],
@@ -520,6 +598,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         pendingRevision: null,
       };
       setProperties((prev) => prev.map((p) => (p.id === propertyId ? updated : p)));
+      void persistProperty(updated, false);
       return { ok: true };
     },
     [currentUser, properties],
@@ -556,7 +635,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             estado === 'Disponible'
               ? (destacada ?? p.destacada)
               : false;
-          return {
+          const nextProperty = {
             ...p,
             estado,
             destacada: nextDestacada,
@@ -564,6 +643,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
               mostrarCerradaPublicamente ?? p.mostrarCerradaPublicamente,
             publicadaEn: p.publicadaEn || (estado !== 'Borrador' ? now : ''),
           };
+          // Write-through a Supabase (Misión 47). No-op sin configuración.
+          void persistPropertyStatus(nextProperty);
+          return nextProperty;
         }),
       );
       return { ok: true };
@@ -614,6 +696,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           };
         }),
       );
+      // Write-through a Supabase (Misión 48). No-op sin configuración.
+      void persistLeadUpdate(leadId, updates);
       return { ok: true };
     },
     [currentUser],
@@ -667,6 +751,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         creadoEn: new Date().toISOString(),
       };
       setStaff((prev) => [...prev, created]);
+      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
+      void persistProfile(created);
       return { ok: true, data: created };
     },
     [currentUser, staff],
@@ -683,9 +769,14 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       setStaff((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, activo: !u.activo } : u)),
       );
+      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
+      {
+        const target = staff.find((u) => u.id === userId);
+        if (target) void persistProfileActive(userId, !target.activo);
+      }
       return { ok: true };
     },
-    [currentUser],
+    [currentUser, staff],
   );
 
   const updateStaffRole = useCallback(
@@ -697,6 +788,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'No puedes degradar tu propio rol de Dirección.' };
       }
       setStaff((prev) => prev.map((u) => (u.id === userId ? { ...u, rol } : u)));
+      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
+      void persistProfileRole(userId, rol);
       return { ok: true };
     },
     [currentUser],
@@ -726,6 +819,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Solo Dirección puede editar la configuración.' };
       }
       setConfig(next);
+      // Write-through a Supabase (Misión 50). No-op sin configuración.
+      void persistSiteConfig(next);
       return { ok: true };
     },
     [currentUser],
@@ -780,6 +875,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const value: PlatformContextValue = {
     publicProperties,
+    catalogStatus,
     config,
     favorites,
     toggleFavorite,

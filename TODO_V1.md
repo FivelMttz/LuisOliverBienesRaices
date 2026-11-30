@@ -6,12 +6,12 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 2: Establecer la regla de desarrollo incremental y reporte por misión (explicar brevemente qué se construyó/modificó al terminar cada misión, avanzando fluidamente por fases).
 [x] Misión 3: Garantizar que no se utilice service_role, credenciales administrativas ni permisos simulados únicamente en componentes React.
 🔍 FASE 1: Auditoría Técnica del Repositorio
-[ ] Misión 4: Auditar los archivos de configuración base (package.json, vite.config.ts, tsconfig.json, .env.example, GitHub Actions).
-[ ] Misión 5: Auditar la estructura de código fuente (src/App.tsx, src/main.tsx, src/services, src/data, src/types, src/components, src/pages, src/components/admin).
-[ ] Misión 6: Analizar cómo se cargan actualmente las propiedades, cómo funciona el almacenamiento local y el uso de seedData.ts y platformStore.tsx.
-[ ] Misión 7: Identificar el flujo actual de autenticación, asignación de roles, recepción de leads y almacenamiento de imágenes.
-[ ] Misión 8: Detectar información sensible o privada expuesta en el código del frontend y funcionalidades simuladas.
-[ ] Misión 9: Crear el documento docs/architecture-audit.md detallando arquitectura actual, arquitectura objetivo, riesgos, dependencias y plan de migración.
+[x] Misión 4: Auditar los archivos de configuración base (package.json, vite.config.ts, tsconfig.json, .env.example, GitHub Actions).
+[x] Misión 5: Auditar la estructura de código fuente (src/App.tsx, src/main.tsx, src/services, src/data, src/types, src/components, src/pages, src/components/admin).
+[x] Misión 6: Analizar cómo se cargan actualmente las propiedades, cómo funciona el almacenamiento local y el uso de seedData.ts y platformStore.tsx.
+[x] Misión 7: Identificar el flujo actual de autenticación, asignación de roles, recepción de leads y almacenamiento de imágenes.
+[x] Misión 8: Detectar información sensible o privada expuesta en el código del frontend y funcionalidades simuladas.
+[x] Misión 9: Crear el documento docs/architecture-audit.md detallando arquitectura actual, arquitectura objetivo, riesgos, dependencias y plan de migración.
 🗄️ FASE 2: Diseño de la Base de Datos PostgreSQL
 [x] Misión 10: Diseñar la tabla profiles (id UUID vinculado a auth.users, full_name, email, role ['direccion', 'asesor'], active, timestamps).
 [x] Misión 11: Diseñar la tabla pública properties (id, title, slug, description, operation, property_type, price, currency, bedrooms, bathrooms, parking_spaces, construction_area, land_area, city, state, neighborhood, public_address, latitude, longitude, status, featured, agent_id, timestamps).
@@ -34,32 +34,32 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 27: Crear las migraciones para settings y analytics_events.
 [x] Misión 28: Definir e implementar índices de base de datos para optimizar búsquedas (por ciudad, precio, estado, tipo, operación y asesor).
 ⚡ FASE 4: Configuración e Integración de Supabase
-[ ] Misión 29: Instalar la dependencia oficial @supabase/supabase-js.
-[ ] Misión 30: Crear el cliente centralizado en src/services/supabaseClient.ts validando la existencia obligatoria de variables de entorno.
-[ ] Misión 31: Crear el archivo .env.example con las plantillas para VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY.
+[x] Misión 29: Instalar la dependencia oficial @supabase/supabase-js.
+[x] Misión 30: Crear el cliente centralizado en src/services/supabaseClient.ts validando la existencia obligatoria de variables de entorno.
+[x] Misión 31: Crear el archivo .env.example con las plantillas para VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY.
 🔷 FASE 5: Tipos de TypeScript (src/types/database.types.ts)
-[ ] Misión 32: Generar los tipos automáticos del esquema usando Supabase CLI en src/types/database.types.ts.
-[ ] Misión 33: Actualizar el cliente de Supabase para utilizar SupabaseClient<Database> evitando el uso de any.
-[ ] Misión 34: Adaptar interfaces de dominio existentes para mantener compatibilidad con componentes React.
+[x] Misión 32: Generar los tipos automáticos del esquema usando Supabase CLI en src/types/database.types.ts.
+[x] Misión 33: Actualizar el cliente de Supabase para utilizar SupabaseClient<Database> evitando el uso de any.
+[x] Misión 34: Adaptar interfaces de dominio existentes para mantener compatibilidad con componentes React.
 🛠️ FASE 6: Capa de Servicios Organizada (src/services/)
-[ ] Misión 35: Crear propertyService.ts (consultas filtradas, búsqueda de texto, paginación, CRUD de inmuebles).
-[ ] Misión 36: Crear propertyImageService.ts (gestión de URLs y metadatos de imágenes).
-[ ] Misión 37: Crear leadService.ts (registro de prospectos, actualización de estados, asignación de asesores).
-[ ] Misión 38: Crear appointmentService.ts (programación y consulta de citas).
-[ ] Misión 39: Crear profileService.ts (gestión de usuarios internos y roles).
-[ ] Misión 40: Crear analyticsService.ts (registro y agregación de eventos).
-[ ] Misión 41: Crear settingsService.ts (configuración del negocio).
+[x] Misión 35: Crear propertyService.ts (consultas filtradas, búsqueda de texto, paginación, CRUD de inmuebles).
+[x] Misión 36: Crear propertyImageService.ts (gestión de URLs y metadatos de imágenes).
+[x] Misión 37: Crear leadService.ts (registro de prospectos, actualización de estados, asignación de asesores).
+[x] Misión 38: Crear appointmentService.ts (programación y consulta de citas).
+[x] Misión 39: Crear profileService.ts (gestión de usuarios internos y roles).
+[x] Misión 40: Crear analyticsService.ts (registro y agregación de eventos).
+[x] Misión 41: Crear settingsService.ts (configuración del negocio).
 🏢 FASE 7: Migración del Catálogo Inmobiliario
-[ ] Misión 42: Conectar las vistas del catálogo público a PostgreSQL para consumir propiedades con estado published.
-[ ] Misión 43: Implementar filtros en tiempo real (operación, tipo, ciudad, precio, recámaras, baños, superficie y búsqueda textual).
-[ ] Misión 44: Implementar manejo de estados de carga, paginación, estado vacío y tratamiento de errores.
-[ ] Misión 45: Mantener la sincronización del mapa interactivo, tarjetas y vistas de detalle sin alterar la interfaz.
-[ ] Misión 46: Desacoplar seedData.ts progresivamente asegurando que solo funcione como fallback explícito de desarrollo.
+[x] Misión 42: Conectar las vistas del catálogo público a PostgreSQL para consumir propiedades con estado published.
+[x] Misión 43: Implementar filtros en tiempo real (operación, tipo, ciudad, precio, recámaras, baños, superficie y búsqueda textual).
+[x] Misión 44: Implementar manejo de estados de carga, paginación, estado vacío y tratamiento de errores.
+[x] Misión 45: Mantener la sincronización del mapa interactivo, tarjetas y vistas de detalle sin alterar la interfaz.
+[x] Misión 46: Desacoplar seedData.ts progresivamente asegurando que solo funcione como fallback explícito de desarrollo.
 ⚙️ FASE 8: Migración del Panel Administrativo
-[ ] Misión 47: Implementar operaciones CRUD reales de propiedades (crear, editar, cambiar estado a borrador/publicado/vendido/rentado/archivado).
-[ ] Misión 48: Migrar el módulo de Leads (consulta de solicitudes, cambio de estados, asignación de asesores y seguimiento).
-[ ] Misión 49: Migrar el módulo de Usuarios (gestión de perfiles, activación/desactivación y asignación de roles).
-[ ] Misión 50: Migrar el módulo de Configuración (actualización de parámetros del negocio en Supabase).
+[x] Misión 47: Implementar operaciones CRUD reales de propiedades (crear, editar, cambiar estado a borrador/publicado/vendido/rentado/archivado).
+[x] Misión 48: Migrar el módulo de Leads (consulta de solicitudes, cambio de estados, asignación de asesores y seguimiento).
+[x] Misión 49: Migrar el módulo de Usuarios (gestión de perfiles, activación/desactivación y asignación de roles).
+[x] Misión 50: Migrar el módulo de Configuración (actualización de parámetros del negocio en Supabase).
 🔐 FASE 9: Autenticación con Supabase Auth
 [ ] Misión 51: Implementar flujos con signInWithPassword, signOut, getUser y listener onAuthStateChange.
 [ ] Misión 52: Crear el contexto de autenticación en React para manejo de sesiones, login, logout y protección de rutas.
