@@ -1,4 +1,4 @@
-import { useState, FormEvent } from 'react';
+import { useState, useRef, useEffect, FormEvent } from 'react';
 import { PropertyType, LeadRequest, formatMXN } from '../types/domain';
 import { OFFICIAL_CONTACTS } from '../data/seedData';
 import { usePlatform } from '../services/platformStore';
@@ -36,6 +36,13 @@ export function SellerCaptureSection({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(() => `key-${Date.now()}`);
   const [submittedLead, setSubmittedLead] = useState<LeadRequest | null>(null);
+
+  // FASE 12, Misión 65: anti-spam. Honeypot oculto + medición de tiempo de llenado.
+  const [honeypot, setHoneypot] = useState('');
+  const formShownAtRef = useRef<number>(Date.now());
+  useEffect(() => {
+    formShownAtRef.current = Date.now();
+  }, []);
 
   const sliderClamped = Math.min(20000000, Math.max(1000000, precio));
   const sliderProgress = ((sliderClamped - 1000000) / (20000000 - 1000000)) * 100;
@@ -92,6 +99,8 @@ export function SellerCaptureSection({
       tipo,
       precioAproximado: precio,
       idempotencyKey,
+      honeypot,
+      elapsedMs: Date.now() - formShownAtRef.current,
     });
 
     setIsSubmitting(false);
@@ -114,6 +123,8 @@ export function SellerCaptureSection({
     setError('');
     setSubmittedLead(null);
     setIdempotencyKey(`key-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    setHoneypot('');
+    formShownAtRef.current = Date.now();
   };
 
   const buildLeadWhatsAppUrl = (lead: LeadRequest) => {
@@ -123,6 +134,19 @@ export function SellerCaptureSection({
 
   const renderFormFields = (isMobile: boolean) => (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      {/* Honeypot anti-spam (FASE 12, Misión 65): invisible para humanos, los bots lo rellenan. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] -top-[9999px] h-0 w-0 overflow-hidden">
+        <label htmlFor="seller-company-website">No completar este campo</label>
+        <input
+          id="seller-company-website"
+          type="text"
+          name="company_website"
+          tabIndex={-1}
+          autoComplete="off"
+          value={honeypot}
+          onChange={(e) => setHoneypot(e.target.value)}
+        />
+      </div>
       <div className={isMobile ? 'flex flex-col gap-3' : 'grid grid-cols-2 gap-4'}>
         <label className="flex flex-col gap-1.5">
           <span className="font-body text-label-md font-semibold text-on-surface">Nombre</span>

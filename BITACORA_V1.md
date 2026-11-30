@@ -100,3 +100,40 @@ Registro cronológico de misiones completadas conforme a `TODO_V1.md` y la regla
 - **Misión 53 (eliminar credenciales demo)**: Retiradas las contraseñas demo `Direccion2026!`/`Asesor2026!` de `seedData.ts` (ahora `passwordHash` vacío por defecto; opcional vía `VITE_LOCAL_ADMIN_PASSWORD`) y eliminados los botones "Cuentas de validación" de `AdminPanel.tsx`. El modo local sigue funcional sólo si el operador configura la contraseña por entorno. Artefactos: `src/data/seedData.ts`, `src/components/admin/AdminPanel.tsx`.
 - **Misión 54 (primera cuenta Dirección)**: Creado `docs/supabase-setup.md` con el procedimiento seguro (crear usuario en Dashboard → insertar/actualizar fila en `profiles` con `role='direccion'` → login), checklist del Dashboard y de `.env`, notas de seguridad y prueba local. Artefacto: `docs/supabase-setup.md`.
 - **Verificación FASE 9**: `tsc --noEmit` exit 0 y `npm run build` ✓; smoke test confirma import-safe sin `.env` (`STORE_IMPORT_OK`). TODO_V1.md marcó Misiones 51–54 en `[x]`.
+
+---
+
+## FASE 10 — Seguridad RLS (Misiones 55–59)
+
+- **M59 (helpers SECURITY DEFINER)**: `supabase/migrations/20260101001100_rls_helpers.sql` — funciones `current_role()`, `is_direccion()`, `is_staff()`, `is_asesor()`, `owns_property(uuid)`, `owns_lead(uuid)` con `security definer`, `stable` y `search_path = ''` (referencias totalmente calificadas). Se crean antes que las políticas.
+- **M55 (Visitantes/anon)**: `20260101001200_rls_visitor_policies.sql` — RLS activado; anon lee `properties` (status='published') e imágenes de publicadas, lee `settings`, inserta `leads` (sólo `status='new'`, `agent_id` null) y `analytics_events`. Sin acceso a `property_private`/`profiles`/citas/historial.
+- **M56 (Asesores)**: `20260101001300_rls_asesor_policies.sql` — SELECT de propiedades publicadas+propias; INSERT/UPDATE de propias (`agent_id=auth.uid()`); escritura de imágenes/PII propias; SELECT/UPDATE de leads asignados; ALL de citas propias; SELECT/INSERT de historial de sus propiedades.
+- **M57 (Dirección)**: `20260101001400_rls_direccion_policies.sql` — ALL sobre propiedades, imágenes, leads, citas, historial y `profiles`; escritura de `settings`; lectura de staff en `settings`/`analytics_events`; `profiles` self-read para asesor.
+- **M58 (property_private)**: `20260101001500_rls_property_private.sql` — anon sin acceso; asesor SELECT/UPDATE sólo de sus inmuebles; Dirección ALL. Separación estricta respecto a `properties`.
+- **Nota**: RLS habilitado en las 9 tablas. Migraciones versionadas (no se editaron las ya aplicadas). Verificación de estructura revisada; ejecución real requiere `supabase db push`/`psql` (no disponible en el entorno local). `tsc --noEmit` y `npm run build` sin cambios de código TS.
+
+---
+
+## FASE 11 — Supabase Storage para Imágenes (Misiones 60–62)
+
+- **M60 (bucket + políticas)**: `supabase/migrations/20260101001600_storage_property_images.sql` — crea/actualiza el bucket público `property-images` (8 MB, MIME jpeg/png/webp/avif) y políticas sobre `storage.objects`: lectura pública (anon+authenticated), INSERT/UPDATE/DELETE sólo staff autenticado (`public.is_staff()`).
+- **M61 (subida con validación)**: `src/services/propertyImageService.ts` — añadidas `uploadPropertyImage` (ruta `properties/<id>/<unique>-<nombre>`, sanitiza nombre), `validateImageFile` (MIME permitido + 8 MB), `uploadAndRegisterImage` (sube + registra metadatos, limpia portada previa), `deletePropertyImage` (borra objeto Storage + metadatos), constantes `ALLOWED_IMAGE_MIME_TYPES`/`MAX_IMAGE_SIZE_BYTES`. Integración en `AdminProperties.handlePhotoUpload`: sube a Storage cuando Supabase está configurado y la propiedad ya existe; conserva el flujo base64 local en alta/offline.
+- **M62 (orden y portada)**: `reorderImages`/`setCoverImage` (ya existentes en el servicio, portada única por propiedad vía índice parcial) + alias `reorderPhotos`. El panel ya expone mover/reordenar y "hacer portada" sin cambios visuales.
+- **Verificación**: `tsc --noEmit` exit 0 y `npm run build` OK.
+
+---
+
+## FASE 12 — Sistema de Leads y Notificaciones (Misiones 63–65)
+
+- **M63 (formulario público → leads)**: El formulario «Quiero vender mi propiedad» (`SellerCaptureSection` → `submitSellerLead` → `persistLead` → `createLead`) ya persistía en Supabase; se enriqueció el mapeo en `src/services/adminPersistence.ts` para guardar contexto completo (Zona/Tipo/Precio aproximado) en `message`, `source='web'`, `status='new'`. La gestión en el panel ya existe (`AdminRequests`: estado, notas, asignación).
+- **M64 (notificaciones por correo)**: Creada Edge Function `supabase/functions/notify-lead/index.ts` (Deno) que envía correo vía **Resend** o **Brevo** leyendo `RESEND_API_KEY`/`BREVO_API_KEY` y `NOTIFY_TO_EMAIL`/`NOTIFY_FROM_EMAIL`/`EMAIL_PROVIDER` **como secretos de Edge Function** (nunca en el frontend). Incluye CORS y validación mínima. Wiring recomendado: Database Webhook en `leads` INSERT (server-side, no invocable por anon).
+- **M65 (anti-spam)**: En `platformStore.submitSellerLead` se añadieron: honeypot (rechazo silencioso), tiempo mínimo de llenado (1500 ms) y rate-limit (máx. 5 envíos/min por sesión). En `SellerCaptureSection` se agregó input honeypot oculto (`aria-hidden`, offscreen, `tabIndex=-1`) y medición `elapsedMs`; reset en `handleReset`.
+- **Verificación**: `tsc --noEmit` exit 0 y `npm run build` OK.
+
+---
+
+## FASE 13 — Analítica de Navegación (Misiones 66–67)
+
+- **M66 (captura de eventos)**: `src/services/analyticsService.ts` — añadido `mapDomainEventType` (dominio→enum BD: favorite_add/remove→favorite; filter_applied sin equivalente → sólo local) y `trackEventSafe` (best-effort: no-op sin Supabase, nunca lanza, no bloquea). El `trackEvent` del `platformStore` ahora persiste en `analytics_events` de forma fire-and-forget además del estado local. Eventos: site_visit, property_view, favorite, whatsapp_click, call_click, lead_submitted.
+- **M67 (vistas agregadas para el Tablero)**: migración `supabase/migrations/20260101001700_analytics_dashboard_views.sql` con vistas `security_invoker=true` (respetan RLS): `analytics_daily_summary`, `analytics_totals_by_type`, `property_engagement`, `leads_daily_summary`. Servicio: `getTotalsByType`, `getDailySummary`, `getPropertyEngagement`, `getDashboardTotals` (no-throwing, vacíos sin Supabase).
+- **Verificación**: `tsc --noEmit` exit 0 y `npm run build` ✓.

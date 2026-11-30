@@ -99,3 +99,62 @@ cuentas de Auth se crean fuera del cliente), sigue este procedimiento **una vez*
 - La autorización fina de datos (quién puede leer/escribir qué fila) se
   implementa con **RLS en la FASE 10**; hasta entonces NO desplegar a producción
   sin esas políticas.
+
+---
+
+## 7. FASE 10 — Aplicar migraciones RLS
+
+Las políticas viven en `supabase/migrations/2026*-rls_*.sql` y `storage_*.sql`. Aplícalas con la CLI (respeta el orden por nombre):
+
+```bash
+supabase db push            # aplica todas las migraciones pendientes
+# o, en local:
+supabase migration up
+```
+
+Migraciones de esta fase:
+- `20260101001100_rls_helpers.sql` — funciones `SECURITY DEFINER` (`search_path=''`).
+- `20260101001200_rls_visitor_policies.sql` — anon (published, imágenes, settings, insert leads/analytics).
+- `20260101001300_rls_asesor_policies.sql` — asesor (propias).
+- `20260101001400_rls_direccion_policies.sql` — Dirección (ALL) + profiles/settings.
+- `20260101001500_rls_property_private.sql` — PII estricta.
+
+**Verifica RLS** en Dashboard → Authentication → Policies (o `select * from pg_policies`).
+
+## 8. FASE 11 — Storage (bucket + pruebas)
+
+- La migración `20260101001600_storage_property_images.sql` crea el bucket público `property-images` (8 MB; jpeg/png/webp/avif) y sus políticas.
+- Si el bucket no aparece: crea manualmente en Dashboard → Storage → New bucket `property-images`, **Public**, límite 8 MB, MIME permitidos.
+- Políticas esperadas en `storage.objects`: lectura pública; INSERT/UPDATE/DELETE sólo staff autenticado.
+- **Prueba**: como staff, edita una propiedad existente y sube una imagen → debe aparecer en `property-images/properties/<id>/…` y registrarse en `property_images`. Prueba un archivo >8 MB o PDF → debe rechazarse.
+
+## 9. FASE 12 — Edge Function de notificación + anti-spam
+
+- Despliega la función:
+  ```bash
+  supabase functions deploy notify-lead
+  supabase secrets set RESEND_API_KEY=re_xxx        # o BREVO_API_KEY=xkeysib-xxx
+  supabase secrets set NOTIFY_TO_EMAIL=ventas@luisoliver.mx
+  supabase secrets set NOTIFY_FROM_EMAIL=notificaciones@luisoliver.mx
+  # opcional: supabase secrets set EMAIL_PROVIDER=resend|brevo
+  ```
+- **Wiring recomendado (server-side, sin exponer claves)**: Dashboard → Database → Webhooks → New webhook sobre `leads` (evento INSERT) → tipo *Supabase Edge Function* → `notify-lead`. Así el correo se dispara al entrar un lead y **no** es invocable por anon (evita spam).
+- Anti-spam ya activo en cliente: honeypot + tiempo mínimo (1.5 s) + rate-limit (5/min por sesión).
+- **Prueba**: envía el formulario público → verifica fila en `leads` (status `new`) y recepción del correo.
+
+## 10. FASE 13 — Vistas de analítica
+
+- La migración `20260101001700_analytics_dashboard_views.sql` crea las vistas `analytics_daily_summary`, `analytics_totals_by_type`, `property_engagement`, `leads_daily_summary` (security_invoker, respetan RLS).
+- **Prueba**: navega el sitio (vistas, favoritos, clics) → consulta `select * from analytics_totals_by_type;` como staff. La telemetría es best-effort: si Supabase no está configurado, no falla ni bloquea.
+
+## 11. Checklist de verificación RLS (humo)
+
+| Rol | Acción | Esperado |
+| --- | --- | --- |
+| anon | `select` de `properties` | Sólo `status='published'` |
+| anon | `select` de `property_private` | **0 filas / permiso denegado** |
+| anon | `insert` en `leads` con `status='new'` | OK |
+| anon | `insert` en `leads` con `agent_id` no nulo | Rechazado |
+| asesor | `update` de propiedad ajena | Denegado |
+| asesor | `select` PII de propiedad ajena | Denegado |
+| direccion | cualquier operación | Permitida |

@@ -133,11 +133,19 @@ export async function persistPropertyStatus(
 export async function persistLead(lead: LeadRequest): Promise<boolean> {
   if (!enabled()) return false;
   try {
+    // FASE 12, Misión 63: capturamos el contexto completo del formulario público
+    // en `message` (zona, tipo, precio aproximado) para la bandeja del panel.
+    const contextParts = [
+      lead.zona ? `Zona: ${lead.zona}` : '',
+      lead.tipo ? `Tipo: ${lead.tipo}` : '',
+      lead.precioAproximado ? `Precio aprox.: ${lead.precioAproximado}` : '',
+      lead.notasSeguimiento || '',
+    ].filter(Boolean);
     await createLead({
       name: lead.nombre,
       phone: lead.telefono,
       email: null,
-      message: [lead.zona, lead.notasSeguimiento].filter(Boolean).join(' · ') || null,
+      message: contextParts.join(' · ') || null,
       source: 'web',
       status: 'new',
     });

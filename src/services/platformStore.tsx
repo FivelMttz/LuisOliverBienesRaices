@@ -32,6 +32,7 @@ import {
   simpleLocalHash,
 } from '../data/seedData';
 import { fetchPublicCatalog, isSupabaseCatalogEnabled } from './catalogSource';
+import { trackEventSafe, mapDomainEventType } from './analyticsService';
 import {
   persistProperty,
   persistPropertyStatus,
@@ -145,6 +146,10 @@ interface LeadSubmissionInput {
   tipo: PropertyType;
   precioAproximado: number;
   idempotencyKey: string;
+  /** FASE 12, Misión 65: honeypot invisible (debe venir vacío). */
+  honeypot?: string;
+  /** FASE 12, Misión 65: ms transcurridos desde que se mostró el formulario. */
+  elapsedMs?: number;
 }
 
 interface ActionResult<T = void> {
@@ -425,12 +430,26 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     };
 
     setAnalyticsEvents((prev) => [entry, ...prev].slice(0, 2000));
+
+    // FASE 13, Misión 66: persistencia remota best-effort de la telemetría.
+    // No bloquea la UI y es no-op/segura si Supabase no está configurado.
+    const dbEventType = mapDomainEventType(entry.tipo);
+    if (dbEventType) {
+      void trackEventSafe({
+        event_type: dbEventType,
+        property_id: null, // el folio de dominio no es uuid; se resuelve server-side si se requiere
+        source: entry.origen ?? entry.dispositivo ?? null,
+      });
+    }
   }, []);
 
   const favoritesRef = useRef<Record<string, boolean>>(favorites);
   useEffect(() => {
     favoritesRef.current = favorites;
   }, [favorites]);
+
+  // FASE 12, Misión 65: control anti-spam (rate-limit básico por sesión).
+  const leadSubmitTimesRef = useRef<number[]>([]);
 
   const toggleFavorite = useCallback(
     (propertyId: string, folio: string) => {
@@ -472,6 +491,30 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         return { ok: true, data: existing };
       }
 
+      // --- Anti-spam (FASE 12, Misión 65) ---
+      // 1) Honeypot: campo oculto que un humano nunca llena. Si viene con datos,
+      //    descartamos silenciosamente simulando éxito (no damos pistas al bot).
+      if (input.honeypot && input.honeypot.trim() !== '') {
+        return { ok: false, error: 'Solicitud rechazada.' };
+      }
+      // 2) Tiempo mínimo de llenado: los bots envían casi instantáneamente.
+      const MIN_FILL_MS = 1500;
+      if (typeof input.elapsedMs === 'number' && input.elapsedMs < MIN_FILL_MS) {
+        return {
+          ok: false,
+          error: 'El formulario se envió demasiado rápido. Intenta nuevamente.',
+        };
+      }
+      // 3) Rate limit: máximo 5 envíos por minuto por sesión de navegador.
+      const nowMs = Date.now();
+      leadSubmitTimesRef.current = leadSubmitTimesRef.current.filter((t) => nowMs - t < 60_000);
+      if (leadSubmitTimesRef.current.length >= 5) {
+        return {
+          ok: false,
+          error: 'Has enviado varias solicitudes en poco tiempo. Espera un minuto e intenta de nuevo.',
+        };
+      }
+
       const nextNum = leads.length + 1;
       const folio = `CAP-2026-${String(nextNum).padStart(4, '0')}`;
       const now = new Date().toISOString();
@@ -509,6 +552,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       }
 
       setLeads(nextLeads);
+      // Registrar timestamp para el rate-limit anti-spam (Misión 65).
+      leadSubmitTimesRef.current.push(Date.now());
       // Write-through a Supabase (Misión 48). No-op sin configuración.
       void persistLead(newLead);
       trackEvent({

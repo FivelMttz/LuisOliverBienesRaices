@@ -142,3 +142,139 @@ export async function deleteImageMetadata(id: string): Promise<void> {
     throw new ServiceError('No se pudo eliminar la imagen.', error.code, error);
   }
 }
+
+// -----------------------------------------------------------------------------
+// FASE 11 — Misión 61: subida física a Storage + validación MIME/peso.
+// -----------------------------------------------------------------------------
+
+/** Tipos MIME permitidos para imágenes de propiedades. */
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+] as const;
+
+/** Peso máximo por archivo (8 MB, alineado con el bucket de la Misión 60). */
+export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;
+
+export interface UploadImageOptions {
+  propertyId: string;
+  file: File;
+  /** Posición en la galería; si se omite se usa el timestamp. */
+  position?: number;
+  /** Texto alternativo (accesibilidad/SEO). */
+  altText?: string | null;
+  /** ¿Marcar como portada? */
+  isCover?: boolean;
+  /** Callback de progreso (0–100) opcional. */
+  onProgress?: (percent: number) => void;
+}
+
+/** Sanitiza un nombre de archivo para usarlo como segmento de ruta seguro. */
+function safeFileName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? 'imagen';
+  return base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 80);
+}
+
+/**
+ * Valida tipo MIME y tamaño del archivo. Lanza `ServiceError` si no cumple.
+ * La validación se hace en cliente (UX) y se refuerza en el bucket (Misión 60).
+ */
+export function validateImageFile(file: File): void {
+  if (!ALLOWED_IMAGE_MIME_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])) {
+    throw new ServiceError(
+      `Formato no permitido (${file.type || 'desconocido'}). Usa JPG, PNG, WebP o AVIF.`,
+    );
+  }
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    const mb = (MAX_IMAGE_SIZE_BYTES / (1024 * 1024)).toFixed(0);
+    throw new ServiceError(`La imagen supera el máximo de ${mb} MB.`);
+  }
+}
+
+/**
+ * Sube un archivo al bucket `property-images` bajo la ruta
+ * `properties/<propertyId>/<unique>-<nombre>`. Devuelve el `storage_path`.
+ */
+export async function uploadPropertyImage(
+  options: Omit<UploadImageOptions, 'propertyId' | 'position' | 'altText' | 'isCover'> & {
+    propertyId: string;
+  },
+): Promise<string> {
+  const { propertyId, file, onProgress } = options;
+  validateImageFile(file);
+
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `properties/${propertyId}/${unique}-${safeFileName(file.name)}`;
+
+  // supabase-js no expone progreso nativo fiable aquí; notificamos 0→100 básico.
+  onProgress?.(0);
+  const { error } = await supabase.storage
+    .from(PROPERTY_IMAGES_BUCKET)
+    .upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    });
+  if (error) {
+    throw new ServiceError('No se pudo subir la imagen.', error.name, error);
+  }
+  onProgress?.(100);
+  return path;
+}
+
+/**
+ * Sube la imagen al Storage y registra sus metadatos en `property_images`
+ * (flujo completo del panel). Devuelve la fila de metadatos creada.
+ */
+export async function uploadAndRegisterImage(options: UploadImageOptions): Promise<ImageRow> {
+  const { propertyId, file, position, altText, isCover, onProgress } = options;
+  const storagePath = await uploadPropertyImage({ propertyId, file, onProgress });
+
+  // Si se marca como portada, limpiamos la anterior antes de insertar.
+  if (isCover) {
+    await supabase
+      .from('property_images')
+      .update({ is_cover: false })
+      .eq('property_id', propertyId)
+      .eq('is_cover', true);
+  }
+
+  return addImageMetadata({
+    property_id: propertyId,
+    storage_path: storagePath,
+    alt_text: altText ?? null,
+    position: position ?? Date.now() % 32768,
+    is_cover: Boolean(isCover),
+  });
+}
+
+/**
+ * Elimina una imagen: primero el objeto del Storage y luego los metadatos.
+ * Si el objeto no existe en Storage, igual intenta borrar metadatos.
+ */
+export async function deletePropertyImage(id: string, storagePath: string): Promise<void> {
+  if (storagePath && !/^https?:\/\//i.test(storagePath)) {
+    const { error: storageError } = await supabase.storage
+      .from(PROPERTY_IMAGES_BUCKET)
+      .remove([storagePath]);
+    if (storageError) {
+      throw new ServiceError(
+        'No se pudo eliminar el archivo de la imagen.',
+        storageError.name,
+        storageError,
+      );
+    }
+  }
+  await deleteImageMetadata(id);
+}
+
+/** Reordena la galería por lista de rutas/ids (alias semántico de la Misión 62). */
+export async function reorderPhotos(propertyId: string, orderedIds: string[]): Promise<void> {
+  return reorderImages(propertyId, orderedIds);
+}

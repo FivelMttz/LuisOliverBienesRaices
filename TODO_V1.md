@@ -66,22 +66,22 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 53: Eliminar credenciales y contraseñas de demostración de seedData.ts y localStorage.
 [x] Misión 54: Documentar e implementar el procedimiento seguro para la creación de la primera cuenta del rol Dirección.
 🔒 FASE 10: Seguridad RLS (Row Level Security)
-[ ] Misión 55: Implementar políticas RLS para Visitantes (lectura de propiedades publicadas e imágenes públicas; envío de leads).
-[ ] Misión 56: Implementar políticas RLS para Asesores (lectura/edición de propiedades y leads asignados; gestión de citas propias).
-[ ] Misión 57: Implementar políticas RLS para Dirección (control total administrativo, comisiones, datos de propietarios y configuración).
-[ ] Misión 58: Proteger strictly la tabla property_private impidiendo cualquier acceso no autorizado.
-[ ] Misión 59: Crear funciones SECURITY DEFINER con search_path controlado cuando sea necesario.
+[x] Misión 55: Implementar políticas RLS para Visitantes (lectura de propiedades publicadas e imágenes públicas; envío de leads).
+[x] Misión 56: Implementar políticas RLS para Asesores (lectura/edición de propiedades y leads asignados; gestión de citas propias).
+[x] Misión 57: Implementar políticas RLS para Dirección (control total administrativo, comisiones, datos de propietarios y configuración).
+[x] Misión 58: Proteger strictly la tabla property_private impidiendo cualquier acceso no autorizado.
+[x] Misión 59: Crear funciones SECURITY DEFINER con search_path controlado cuando sea necesario.
 🖼️ FASE 11: Supabase Storage para Imágenes
-[ ] Misión 60: Crear el bucket property-images y definir políticas RLS de lectura y carga.
-[ ] Misión 61: Implementar la subida de imágenes desde el panel administrativo con validación de tipos MIME y peso máximo.
-[ ] Misión 62: Implementar el ordenamiento de imágenes en galería y selección de la imagen de portada.
+[x] Misión 60: Crear el bucket property-images y definir políticas RLS de lectura y carga.
+[x] Misión 61: Implementar la subida de imágenes desde el panel administrativo con validación de tipos MIME y peso máximo.
+[x] Misión 62: Implementar el ordenamiento de imágenes en galería y selección de la imagen de portada.
 📩 FASE 12: Sistema de Leads y Notificaciones
-[ ] Misión 63: Conectar el formulario público de contacto para registrar solicitudes directamente en la tabla leads.
-[ ] Misión 64: Configurar Supabase Edge Functions para envío de correos de notificación mediante Resend o Brevo.
-[ ] Misión 65: Implementar medidas de seguridad anti-spam en la recepción de solicitudes.
+[x] Misión 63: Conectar el formulario público de contacto para registrar solicitudes directamente en la tabla leads.
+[x] Misión 64: Configurar Supabase Edge Functions para envío de correos de notificación mediante Resend o Brevo.
+[x] Misión 65: Implementar medidas de seguridad anti-spam en la recepción de solicitudes.
 📊 FASE 13: Analítica de Navegación
-[ ] Misión 66: Implementar la captura de eventos (site_visit, property_view, favorite, whatsapp_click, call_click, lead_submitted).
-[ ] Misión 67: Crear las vistas y consultas agregadas para el Tablero de Indicadores del panel administrativo.
+[x] Misión 66: Implementar la captura de eventos (site_visit, property_view, favorite, whatsapp_click, call_click, lead_submitted).
+[x] Misión 67: Crear las vistas y consultas agregadas para el Tablero de Indicadores del panel administrativo.
 🔄 FASE 14: Migración de Datos de Inventario
 [ ] Misión 68: Crear y ejecutar script de migración para poblar PostgreSQL con el inventario inicial validado.
 [ ] Misión 69: Verificar la correcta asociación de galerías, ubicaciones, precios y estados.

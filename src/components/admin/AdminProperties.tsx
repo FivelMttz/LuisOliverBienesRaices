@@ -10,6 +10,12 @@ import {
 } from '../../types/domain';
 import { usePlatform } from '../../services/platformStore';
 import { PublicPropertyCard } from '../PublicPropertyCard';
+import { isSupabaseConfigured } from '../../services/supabaseClient';
+import {
+  uploadPropertyImage,
+  getPublicImageUrl,
+  validateImageFile,
+} from '../../services/propertyImageService';
 
 const TYPES: PropertyType[] = ['Casa', 'Departamento', 'Terreno', 'Oficina', 'Local', 'Bodega'];
 const OPERATIONS: OperationType[] = ['Venta', 'Renta', 'Preventa'];
@@ -187,13 +193,28 @@ export function AdminProperties() {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
     setPhotoError('');
+    // FASE 11, Misión 61: si Supabase está configurado y editamos una propiedad
+    // existente, subimos el binario a Storage y usamos su URL pública. En alta
+    // (sin id) o sin Supabase, se mantiene el flujo base64 optimizado local.
+    const canUploadToStorage = isSupabaseConfigured() && Boolean(editingProperty?.id);
     try {
       const processed: PropertyPhoto[] = [];
       for (let i = 0; i < files.length; i++) {
-        const dataUrl = await optimizeImageStripExif(files[i]);
+        const file = files[i];
+        let url: string;
+        if (canUploadToStorage && editingProperty?.id) {
+          validateImageFile(file);
+          const storagePath = await uploadPropertyImage({
+            propertyId: editingProperty.id,
+            file,
+          });
+          url = getPublicImageUrl(storagePath);
+        } else {
+          url = await optimizeImageStripExif(file);
+        }
         processed.push({
           id: `ph-${Date.now()}-${i}`,
-          url: dataUrl,
+          url,
           orden: formState.fotos.length + i,
           esPortada: formState.fotos.length === 0 && i === 0,
         });
