@@ -14,7 +14,7 @@ import type {
 } from '../types/database.types';
 import { ServiceError } from './propertyService';
 
-type ProfileRow = Tables<'profiles'>;
+export type ProfileRow = Tables<'profiles'>;
 type ProfileInsert = TablesInsert<'profiles'>;
 type ProfileUpdate = TablesUpdate<'profiles'>;
 

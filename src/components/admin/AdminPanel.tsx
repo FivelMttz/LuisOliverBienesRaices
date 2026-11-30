@@ -20,9 +20,9 @@ export function AdminPanel({ onExitToPublic }: AdminPanelProps) {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
-  const handleLogin = (e: FormEvent) => {
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    const res = login(email, password);
+    const res = await login(email, password);
     if (!res.ok) {
       setLoginError(res.error ?? 'Error al iniciar sesión.');
       return;
@@ -90,37 +90,6 @@ export function AdminPanel({ onExitToPublic }: AdminPanelProps) {
               Iniciar sesión
             </button>
           </form>
-
-          {/* Preview Testing Credentials Helper */}
-          <div className="rounded-lg bg-surface-container-low border border-outline-variant/60 p-3.5 flex flex-col gap-2 text-label-sm text-on-surface-variant">
-            <span className="font-semibold text-on-surface">
-              Cuentas de validación (V1):
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('oliver@luisoliver.mx');
-                  setPassword('Direccion2026!');
-                  setLoginError('');
-                }}
-                className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-on-surface hover:bg-surface-container"
-              >
-                Dirección (Oliver)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('sofia@luisoliver.mx');
-                  setPassword('Asesor2026!');
-                  setLoginError('');
-                }}
-                className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-on-surface hover:bg-surface-container"
-              >
-                Asesora (Sofía)
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     );

@@ -44,7 +44,10 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
 };
 
 /**
- * Simple deterministic hash for demo local account auth (not a server-side crypto secret).
+ * Hash determinista usado SOLO para el modo local de respaldo (sin Supabase).
+ * No es criptografía de servidor; nunca protege credenciales reales.
+ *
+ * FASE 9, Misión 53: ya NO se incluyen contraseñas de demostración en el código.
  */
 export function simpleLocalHash(raw: string): string {
   let h = 2166136261;
@@ -55,6 +58,17 @@ export function simpleLocalHash(raw: string): string {
   return `lh_${(h >>> 0).toString(16)}`;
 }
 
+/**
+ * Contraseña opcional del modo local, provista por entorno
+ * (`VITE_LOCAL_ADMIN_PASSWORD`). Si no se define, el acceso local queda
+ * deshabilitado (no hay credenciales demo hardcodeadas).
+ */
+const LOCAL_FALLBACK_PASSWORD = (import.meta.env.VITE_LOCAL_ADMIN_PASSWORD as string | undefined)?.trim();
+
+function localPasswordHash(): string {
+  return LOCAL_FALLBACK_PASSWORD ? simpleLocalHash(LOCAL_FALLBACK_PASSWORD) : '';
+}
+
 export const SEED_STAFF: StaffUser[] = [
   {
     id: 'usr-oliver',
@@ -62,7 +76,7 @@ export const SEED_STAFF: StaffUser[] = [
     email: 'oliver@luisoliver.mx',
     rol: 'Direccion',
     activo: true,
-    passwordHash: simpleLocalHash('Direccion2026!'),
+    passwordHash: localPasswordHash(),
     creadoEn: '2026-10-01T10:00:00Z',
   },
   {
@@ -71,7 +85,7 @@ export const SEED_STAFF: StaffUser[] = [
     email: 'luis@luisoliver.mx',
     rol: 'Direccion',
     activo: true,
-    passwordHash: simpleLocalHash('Direccion2026!'),
+    passwordHash: localPasswordHash(),
     creadoEn: '2026-10-01T10:00:00Z',
   },
   {
@@ -80,7 +94,7 @@ export const SEED_STAFF: StaffUser[] = [
     email: 'sofia@luisoliver.mx',
     rol: 'Asesor',
     activo: true,
-    passwordHash: simpleLocalHash('Asesor2026!'),
+    passwordHash: localPasswordHash(),
     creadoEn: '2026-10-15T10:00:00Z',
   },
 ];

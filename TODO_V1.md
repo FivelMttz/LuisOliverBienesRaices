@@ -61,10 +61,10 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 49: Migrar el módulo de Usuarios (gestión de perfiles, activación/desactivación y asignación de roles).
 [x] Misión 50: Migrar el módulo de Configuración (actualización de parámetros del negocio en Supabase).
 🔐 FASE 9: Autenticación con Supabase Auth
-[ ] Misión 51: Implementar flujos con signInWithPassword, signOut, getUser y listener onAuthStateChange.
-[ ] Misión 52: Crear el contexto de autenticación en React para manejo de sesiones, login, logout y protección de rutas.
-[ ] Misión 53: Eliminar credenciales y contraseñas de demostración de seedData.ts y localStorage.
-[ ] Misión 54: Documentar e implementar el procedimiento seguro para la creación de la primera cuenta del rol Dirección.
+[x] Misión 51: Implementar flujos con signInWithPassword, signOut, getUser y listener onAuthStateChange.
+[x] Misión 52: Crear el contexto de autenticación en React para manejo de sesiones, login, logout y protección de rutas.
+[x] Misión 53: Eliminar credenciales y contraseñas de demostración de seedData.ts y localStorage.
+[x] Misión 54: Documentar e implementar el procedimiento seguro para la creación de la primera cuenta del rol Dirección.
 🔒 FASE 10: Seguridad RLS (Row Level Security)
 [ ] Misión 55: Implementar políticas RLS para Visitantes (lectura de propiedades publicadas e imágenes públicas; envío de leads).
 [ ] Misión 56: Implementar políticas RLS para Asesores (lectura/edición de propiedades y leads asignados; gestión de citas propias).

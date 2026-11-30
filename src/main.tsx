@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { PlatformProvider } from './services/platformStore';
+import { AuthProvider } from './services/authStore';
 import './index.css';
 
 // Google Maps Platform Tier 1 global auth & quota error detection
@@ -20,7 +21,9 @@ console.error = (...args: unknown[]) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PlatformProvider>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </PlatformProvider>
   </StrictMode>,
 );

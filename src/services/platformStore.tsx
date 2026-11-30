@@ -42,6 +42,29 @@ import {
   persistProfileRole,
   persistSiteConfig,
 } from './adminPersistence';
+import {
+  isAuthEnabled,
+  signInWithPassword,
+  signOut as authSignOut,
+  getUser as authGetUser,
+  onAuthStateChange,
+  resolveProfile,
+  dbRoleToDomain,
+} from './authService';
+import type { ProfileRow } from './profileService';
+
+/** Convierte un perfil de `profiles` a un `StaffUser` de dominio. */
+function profileToStaffUser(profile: ProfileRow): StaffUser {
+  return {
+    id: profile.id,
+    nombre: profile.full_name,
+    email: profile.email,
+    rol: dbRoleToDomain(profile.role),
+    activo: profile.active,
+    passwordHash: '', // La contraseña vive en Supabase Auth; nunca en el cliente.
+    creadoEn: profile.created_at,
+  };
+}
 
 /**
  * Determina si el catálogo semilla (seedData) debe usarse como FALLBACK.
@@ -146,8 +169,12 @@ interface PlatformContextValue {
   submitSellerLead: (input: LeadSubmissionInput) => ActionResult<LeadRequest>;
   // Auth & RBAC
   currentUser: StaffUser | null;
-  login: (email: string, password: string) => ActionResult<StaffUser>;
-  logout: () => void;
+  /** true mientras se resuelve la sesión inicial (FASE 9, M52). */
+  authLoading: boolean;
+  /** true si la autenticación real de Supabase está habilitada. */
+  authEnabled: boolean;
+  login: (email: string, password: string) => Promise<ActionResult<StaffUser>>;
+  logout: () => Promise<void>;
   // Private Admin State (only exposed to authenticated staff)
   adminProperties: Property[];
   leads: LeadRequest[];
@@ -214,6 +241,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   });
 
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  // Autenticación real (FASE 9). Cuando Supabase Auth está habilitado, el
+  // usuario autenticado vive aquí y se resuelve contra `profiles`.
+  const authEnabled = isAuthEnabled();
+  const [authUser, setAuthUser] = useState<StaffUser | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(authEnabled);
 
   // Catálogo público proveniente de PostgreSQL (FASE 7).
   // null = aún no cargado o Supabase no disponible → se usa la proyección local.
@@ -285,16 +318,74 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Inicializa la sesión de Supabase Auth y se suscribe a cambios de estado.
+  // FASE 9, Misión 51/52. Si Auth no está habilitado, se opera en modo local.
+  useEffect(() => {
+    if (!authEnabled) {
+      setAuthLoading(false);
+      return;
+    }
+    let cancelled = false;
+
+    const syncFromUser = async () => {
+      try {
+        const user = await authGetUser();
+        if (cancelled) return;
+        if (!user) {
+          setAuthUser(null);
+          return;
+        }
+        const profile = await resolveProfile(user);
+        if (cancelled) return;
+        setAuthUser(profile ? profileToStaffUser(profile) : null);
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    };
+
+    void syncFromUser();
+
+    const { unsubscribe } = onAuthStateChange((_event, session) => {
+      if (cancelled) return;
+      if (!session) {
+        setAuthUser(null);
+        setAuthLoading(false);
+        return;
+      }
+      // Resolución de perfil fuera del callback (no bloquea el listener).
+      void (async () => {
+        const user = await authGetUser();
+        if (cancelled) return;
+        const profile = await resolveProfile(user);
+        if (cancelled) return;
+        setAuthUser(profile ? profileToStaffUser(profile) : null);
+        setAuthLoading(false);
+      })();
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [authEnabled]);
+
   const currentUser = useMemo(() => {
+    // Con Auth real habilitado, la fuente de verdad es la sesión de Supabase.
+    if (authEnabled) {
+      if (!authUser || !authUser.activo) return null;
+      return authUser;
+    }
+    // Modo local (fallback sin Supabase): sesión simulada vía sessionStorage.
     if (!sessionUserId) return null;
     const found = staff.find((u) => u.id === sessionUserId);
     // REQ-ADM-006: deactivated users lose access immediately
     if (!found || !found.activo) return null;
     return found;
-  }, [sessionUserId, staff]);
+  }, [authEnabled, authUser, sessionUserId, staff]);
 
-  // If user got deactivated while logged in, clear session
+  // If user got deactivated while logged in, clear session (modo local)
   useEffect(() => {
+    if (authEnabled) return;
     if (sessionUserId && !currentUser) {
       setSessionUserId(null);
       try {
@@ -303,7 +394,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         // ignore
       }
     }
-  }, [sessionUserId, currentUser]);
+  }, [authEnabled, sessionUserId, currentUser]);
 
   const trackEvent = useCallback((event: Omit<AnalyticsEvent, 'id' | 'fecha'>) => {
     const device: 'mobile' | 'desktop' =
@@ -432,7 +523,27 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    (email: string, password: string): ActionResult<StaffUser> => {
+    async (email: string, password: string): Promise<ActionResult<StaffUser>> => {
+      // Con Auth real (Supabase): signInWithPassword + resolución de perfil.
+      if (authEnabled) {
+        const res = await signInWithPassword(email, password);
+        if (!res.ok) {
+          return { ok: false, error: res.error ?? 'No se pudo iniciar sesión.' };
+        }
+        const profile = res.profile;
+        if (!profile) {
+          return {
+            ok: false,
+            error:
+              'Tu cuenta no tiene un perfil asignado. Contacta a Dirección para completar el acceso.',
+          };
+        }
+        const staffUser = profileToStaffUser(profile);
+        setAuthUser(staffUser);
+        return { ok: true, data: staffUser };
+      }
+
+      // Modo local (fallback sin Supabase).
       const normalizedEmail = email.trim().toLowerCase();
       const user = staff.find((u) => u.email.toLowerCase() === normalizedEmail);
       if (!user) {
@@ -455,17 +566,22 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true, data: user };
     },
-    [staff],
+    [authEnabled, staff],
   );
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async (): Promise<void> => {
+    if (authEnabled) {
+      await authSignOut();
+      setAuthUser(null);
+      return;
+    }
     setSessionUserId(null);
     try {
       sessionStorage.removeItem(STORAGE_KEYS.sessionUserId);
     } catch {
       // ignore
     }
-  }, []);
+  }, [authEnabled]);
 
   const saveProperty = useCallback(
     (
@@ -884,6 +1000,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     gmpQuotaExceeded,
     submitSellerLead,
     currentUser,
+    authLoading,
+    authEnabled,
     login,
     logout,
     adminProperties: currentUser ? properties : [],
