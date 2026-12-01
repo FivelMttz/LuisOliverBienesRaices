@@ -24,6 +24,39 @@ interface SanLuisMapProps {
 }
 
 const SLP_CENTER: google.maps.LatLngLiteral = { lat: 22.142, lng: -101.015 };
+
+/**
+ * Límites geográficos de San Luis Potosí capital (zona urbana y alrededores).
+ * El mapa queda restringido a este recuadro para que no se pueda navegar fuera
+ * de la ciudad. Ajusta si necesitas cubrir más fraccionamientos periféricos.
+ */
+const SLP_BOUNDS = {
+  north: 22.26,
+  south: 22.04,
+  east: -100.88,
+  west: -101.13,
+} as const;
+
+/** Restricción estricta del mapa: impide desplazarse fuera de SLP capital. */
+const MAP_RESTRICTION: google.maps.MapRestriction = {
+  latLngBounds: {
+    north: SLP_BOUNDS.north,
+    south: SLP_BOUNDS.south,
+    east: SLP_BOUNDS.east,
+    west: SLP_BOUNDS.west,
+  },
+  strictBounds: true,
+};
+
+/** ¿Una coordenada cae dentro de los límites de SLP capital? */
+function isWithinSlpBounds(lat: number, lng: number): boolean {
+  return (
+    lat <= SLP_BOUNDS.north &&
+    lat >= SLP_BOUNDS.south &&
+    lng <= SLP_BOUNDS.east &&
+    lng >= SLP_BOUNDS.west
+  );
+}
 const GOOGLE_MAPS_API_KEY = (
   (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? ''
 ).trim();
@@ -224,13 +257,18 @@ function GoogleMapInner({
 
   // Distribute properties per zone in a deterministic golden-angle spiral so filtered items in the same zone stay readable
   const orderedProperties = useMemo(() => {
+    // Sólo graficamos inmuebles dentro de los límites de SLP capital.
+    const inBounds = properties.filter((p) =>
+      isWithinSlpBounds(p.ubicacionPublica.lat, p.ubicacionPublica.lng),
+    );
+
     const zoneTotals: Record<string, number> = {};
-    properties.forEach((p) => {
+    inBounds.forEach((p) => {
       zoneTotals[p.zonaPublica] = (zoneTotals[p.zonaPublica] ?? 0) + 1;
     });
 
     const zoneSeen: Record<string, number> = {};
-    return [...properties]
+    return [...inBounds]
       .sort((a, b) => b.ubicacionPublica.lat - a.ubicacionPublica.lat)
       .map((prop, globalIdx) => {
         const idxInZone = zoneSeen[prop.zonaPublica] ?? 0;
@@ -293,11 +331,27 @@ function GoogleMapInner({
     orderedProperties.forEach((item) => {
       bounds.extend(item.position);
     });
+    // Recortar los límites a SLP capital para que el encuadre no muestre zonas
+    // fuera de la ciudad ni aleje el mapa más de lo permitido.
+    if (!bounds.intersects(new google.maps.LatLngBounds(SLP_BOUNDS))) {
+      map.panTo(SLP_CENTER);
+      map.setZoom(12);
+      return;
+    }
     map.fitBounds(bounds, { top: 48, right: 48, bottom: 48, left: 48 });
     google.maps.event.addListenerOnce(map, 'idle', () => {
       const currentZoom = map.getZoom();
+      // Evita alejar por debajo del encuadre de la ciudad.
+      if (currentZoom && currentZoom < 11) {
+        map.setZoom(11);
+      }
       if (currentZoom && currentZoom > 14) {
         map.setZoom(14);
+      }
+      // Re-encuadra dentro de los límites permitidos.
+      const current = map.getBounds();
+      if (current && !new google.maps.LatLngBounds(SLP_BOUNDS).contains(current.getCenter())) {
+        map.panTo(SLP_CENTER);
       }
     });
   }, [map, orderedProperties]);
@@ -366,6 +420,7 @@ function GoogleMapInner({
         defaultZoom={12}
         minZoom={10}
         maxZoom={16}
+        restriction={MAP_RESTRICTION}
         gestureHandling="greedy"
         streetViewControl={false}
         mapTypeControl={false}
