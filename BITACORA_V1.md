@@ -154,3 +154,19 @@ Registro cronológico de misiones completadas conforme a `TODO_V1.md` y la regla
 - **M71 (verificación RLS)**: creado `scripts/test-rls.mjs` con modo **estático** (siempre, sin red) que audita las migraciones RLS: `property_private` sin acceso anon (limpieza defensiva + política asesor/dirección), `properties` anon sólo `status='published'`, `leads` anon sólo INSERT con `status='new' and agent_id is null`, `settings` lectura pública y helpers `is_direccion()`/`owns_property()`. Modo **dinámico** opcional con clave ANON: confirma que anon NO lee `property_private`, NO ve no-publicadas, NO lee leads, NO escribe en `properties`, NO crea lead con `agent_id`, y SÍ lee publicadas/settings. Script: `npm run test:rls`. Ejecución local (estática) → **SIN HALLAZGOS** (9/9 checks).
 - **M72 (lint + build)**: `npm run lint` (`tsc --noEmit`) exit 0 y `npm run build` (vite) exit 0; ambos scripts `.mjs` validan con `node --check`. Añadidos `test:functional` y `test:rls` a `package.json`.
 - **Nota de ejecución**: las pruebas dinámicas (M70 completa y M71 parte B) requieren credenciales/instancia Supabase accesibles, no disponibles en este entorno; quedan listas para `npm run test:functional` y `npm run test:rls` con las variables indicadas. Sin `service_role` en frontend.
+
+---
+
+## FASE 16 — Documentación del Sistema / Cierre de V1 (Misión 73)
+
+- **M73 (docs/supabase-setup.md — guía maestra de instalación, despliegue y cierre)**: reescrito `docs/supabase-setup.md` como documento maestro end-to-end: instalación de la Supabase CLI (`brew`/`npm`), vinculación (`supabase login` + `link --project-ref`), aplicación de migraciones (`db push`/`migration up`) con tabla de las **19 migraciones**, generación de tipos (`gen types typescript`), Auth (Email provider, primera cuenta de Dirección + `profiles.role='direccion'`, alta de asesores, flujo de login), Storage (bucket `property-images` + políticas + prueba), Edge Functions (`deploy notify-lead`, `secrets set`, webhook en `leads` INSERT), **respaldos** (`db dump`, `storage cp`, PITR, restauración) y **despliegue a producción** (env prod, migraciones, Auth URLs, build Vite, verificación post-deploy). Incluye **checklist de cierre V1 (73/73)**, cómo ejecutar las pruebas de QA (M70/M71) y tabla de humo RLS.
+- **Verificación final (exit 0)**: `npm run lint` (tsc --noEmit) = 0 · `npm run build` (Vite) = 0 · `npm run test:rls` (modo estático) = 0 (sin hallazgos).
+- **Cierre**: `TODO_V1.md` marca **73/73 misiones completadas** (0 pendientes). Sin cambios de diseño visual ni de código funcional; no se expone `service_role` (la guía sólo documenta variables y ubicación server-side).
+
+### Resumen de cierre de la V1
+- **Frontend** React+Vite conectado a Supabase usando sólo clave pública.
+- **Backend** Postgres con 9 tablas núcleo, RLS por rol (anon/asesor/direccion), 4 vistas de analítica, 19 migraciones versionadas y seed idempotente del inventario.
+- **Auth** (sesión persistente + roles), **Storage** (imágenes validadas, EXIF eliminado), **Edge Function** de notificación de leads, **analítica** de navegación.
+- **QA**: suites `test:functional` (E2E, anon) y `test:rls` (estática+dinámica); `verify:inventory` (server-side).
+- **Documentación**: `architecture-audit.md`, `database-design.md`, `supabase-setup.md`, `BITACORA_V1.md`, `TODO_V1.md`.
+- **Pendiente para producción** (no bloqueante del cierre de código): ejecutar dinámicas contra la instancia real, crear cuenta Dirección, deployar Edge Function + secretos + webhook, configurar Auth URLs y backups/PITR según plan.

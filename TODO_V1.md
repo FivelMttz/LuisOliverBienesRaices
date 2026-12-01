@@ -90,4 +90,4 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 71: Verificar el cumplimiento de políticas RLS impidiendo accesos indebidos a datos privados.
 [x] Misión 72: Ejecutar npm run lint y npm run build confirmando que no existen errores de compilación ni de TypeScript.
 📖 FASE 16: Documentación del Sistema (docs/supabase-setup.md)
-[ ] Misión 73: Generar docs/supabase-setup.md detallando la instalación de Supabase CLI, vinculación, ejecución de migraciones, generación de tipos, Auth, Storage, Edge Functions y respaldos.
+[x] Misión 73: Generar docs/supabase-setup.md detallando la instalación de Supabase CLI, vinculación, ejecución de migraciones, generación de tipos, Auth, Storage, Edge Functions y respaldos.
