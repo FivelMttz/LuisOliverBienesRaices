@@ -10,7 +10,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "seed:inventory": "supabase db push",
-    "verify:inventory": "node scripts/verifica-inventario.mjs"
+    "verify:inventory": "node scripts/verifica-inventario.mjs",
+    "test:functional": "node scripts/test-functional.mjs",
+    "test:rls": "node scripts/test-rls.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

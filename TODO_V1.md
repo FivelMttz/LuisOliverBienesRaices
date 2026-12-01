@@ -86,8 +86,8 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 68: Crear y ejecutar script de migración para poblar PostgreSQL con el inventario inicial validado.
 [x] Misión 69: Verificar la correcta asociación de galerías, ubicaciones, precios y estados.
 🧪 FASE 15: Pruebas y Control de Calidad
-[ ] Misión 70: Ejecutar pruebas funcionales de lectura pública, filtros, autenticación y CRUD administrativo.
-[ ] Misión 71: Verificar el cumplimiento de políticas RLS impidiendo accesos indebidos a datos privados.
-[ ] Misión 72: Ejecutar npm run lint y npm run build confirmando que no existen errores de compilación ni de TypeScript.
+[x] Misión 70: Ejecutar pruebas funcionales de lectura pública, filtros, autenticación y CRUD administrativo.
+[x] Misión 71: Verificar el cumplimiento de políticas RLS impidiendo accesos indebidos a datos privados.
+[x] Misión 72: Ejecutar npm run lint y npm run build confirmando que no existen errores de compilación ni de TypeScript.
 📖 FASE 16: Documentación del Sistema (docs/supabase-setup.md)
 [ ] Misión 73: Generar docs/supabase-setup.md detallando la instalación de Supabase CLI, vinculación, ejecución de migraciones, generación de tipos, Auth, Storage, Edge Functions y respaldos.
