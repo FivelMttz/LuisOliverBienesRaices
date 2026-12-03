@@ -1,0 +1,32 @@
+# =============================================================================
+# Configuración local de Supabase CLI
+# =============================================================================
+# Referencia: https://supabase.com/docs/guides/local-development/cli/config
+#
+# IMPORTANTE (FASE 17):
+# Las Edge Functions de administración de staff validan el JWT del llamador
+# MANUALMENTE con `admin.auth.getUser(jwt)` y además hacen una segunda
+# verificación de rol contra `public.profiles`. Por eso desactivamos el
+# `verify_jwt` del gateway: si lo dejamos en `true`, el preflight CORS desde
+# el navegador falla con 401 (el navegador NO envía `Authorization` en el
+# OPTIONS), aunque nuestra función sí compruebe el token en el POST.
+#
+# La seguridad NO se pierde: las funciones siguen exigiendo un JWT válido de
+# Dirección activa antes de ejecutar cualquier operación privilegiada.
+# =============================================================================
+
+project_id = "luisoliver"
+
+[functions.create-staff-user]
+verify_jwt = false
+
+[functions.update-staff-profile]
+verify_jwt = false
+
+[functions.reset-staff-password]
+verify_jwt = false
+
+# notify-lead es llamada por un webhook server-side, tampoco necesita el JWT
+# del navegador. Mantiene verify_jwt = false y valida el payload internamente.
+[functions.notify-lead]
+verify_jwt = false

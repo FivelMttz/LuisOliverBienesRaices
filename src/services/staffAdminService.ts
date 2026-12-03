@@ -42,6 +42,30 @@ function roleToDb(role: UserRole): 'direccion' | 'asesor' {
 }
 
 /**
+ * Envía una petición a una Edge Function incluyendo explícitamente el JWT del
+ * usuario actual. `functions.invoke` lo adjunta automáticamente en algunas
+ * versiones del SDK, pero en otras no; y el gateway de Supabase lo necesita
+ * antes del POST para no cortar con 401 (y romper el preflight CORS).
+ */
+async function invokeFunction<T>(
+  name: string,
+  body: unknown,
+): Promise<{ data: T | null; error: unknown | null }> {
+  const sb = getSupabase();
+  if (!sb) return { data: null, error: new Error('Supabase no configurado.') };
+
+  const { data: sessionData } = await sb.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+
+  const { data, error } = await sb.functions.invoke<T>(name, {
+    body: body as Record<string, unknown>,
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
+
+  return { data, error };
+}
+
+/**
  * Traduce el error de `functions.invoke` / de la Edge Function a un mensaje
  * legible para el panel. La Edge Function responde `{ ok:false, error, message }`.
  */
@@ -82,22 +106,15 @@ export async function createStaffUserRemote(input: {
   rol: UserRole;
   password: string;
 }): Promise<StaffAdminResult<CreatedStaffAccount>> {
-  const sb = getSupabase();
-  if (!sb) {
-    return {
-      ok: false,
-      code: 'not_configured',
-      error: 'La administración de cuentas requiere Supabase configurado.',
-    };
-  }
-
-  const { data, error } = await sb.functions.invoke('create-staff-user', {
-    body: {
-      full_name: input.nombre.trim(),
-      email: input.email.trim().toLowerCase(),
-      password: input.password,
-      role: roleToDb(input.rol),
-    },
+  const { data, error } = await invokeFunction<{
+    ok?: boolean;
+    user?: CreatedStaffAccount;
+    message?: string;
+  }>('create-staff-user', {
+    full_name: input.nombre.trim(),
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    role: roleToDb(input.rol),
   });
 
   if (error) {
@@ -123,22 +140,14 @@ export async function resetStaffPasswordRemote(
   userId: string,
   newPassword: string,
 ): Promise<StaffAdminResult> {
-  const sb = getSupabase();
-  if (!sb) {
-    return {
-      ok: false,
-      code: 'not_configured',
-      error: 'La administración de cuentas requiere Supabase configurado.',
-    };
-  }
-
-  const { data, error } = await sb.functions.invoke('reset-staff-password', {
-    body: { user_id: userId, password: newPassword },
-  });
+  const { data, error } = await invokeFunction<{ ok?: boolean; message?: string }>(
+    'reset-staff-password',
+    { user_id: userId, password: newPassword },
+  );
 
   if (error) return readError(error, 'No se pudo restablecer la contraseña.');
 
-  const payload = data as { ok?: boolean; message?: string } | null;
+  const payload = data;
   if (!payload?.ok) {
     return { ok: false, error: payload?.message ?? 'No se pudo restablecer la contraseña.' };
   }
@@ -154,32 +163,21 @@ export async function updateStaffProfileRemote(input: {
   rol?: UserRole;
   activo?: boolean;
 }): Promise<StaffAdminResult<{ id: string; role: 'direccion' | 'asesor'; active: boolean }>> {
-  const sb = getSupabase();
-  if (!sb) {
-    return {
-      ok: false,
-      code: 'not_configured',
-      error: 'La administración de cuentas requiere Supabase configurado.',
-    };
-  }
-
   const body: { user_id: string; role?: 'direccion' | 'asesor'; active?: boolean } = {
     user_id: input.userId,
   };
   if (input.rol !== undefined) body.role = roleToDb(input.rol);
   if (input.activo !== undefined) body.active = input.activo;
 
-  const { data, error } = await sb.functions.invoke('update-staff-profile', { body });
+  const { data, error } = await invokeFunction<{
+    ok?: boolean;
+    message?: string;
+    profile?: { id: string; role: 'direccion' | 'asesor'; active: boolean };
+  }>('update-staff-profile', body);
 
   if (error) return readError(error, 'No se pudo actualizar el integrante.');
 
-  const payload = data as
-    | {
-        ok?: boolean;
-        message?: string;
-        profile?: { id: string; role: 'direccion' | 'asesor'; active: boolean };
-      }
-    | null;
+  const payload = data;
 
   if (!payload?.ok || !payload.profile) {
     return { ok: false, error: payload?.message ?? 'No se pudo actualizar el integrante.' };
