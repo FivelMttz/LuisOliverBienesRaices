@@ -5,6 +5,8 @@ import { usePlatform } from '../../services/platformStore';
 export function AdminTeam() {
   const {
     staff,
+    staffLoading,
+    refreshStaff,
     currentUser,
     createStaffMember,
     toggleStaffActive,
@@ -17,8 +19,17 @@ export function AdminTeam() {
   const [rol, setRol] = useState<UserRole>('Asesor');
   const [password, setPassword] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [feedbackError, setFeedbackError] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPassValue, setResetPassValue] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  const showFeedback = (message: string, isError = false) => {
+    setFeedback(message);
+    setFeedbackError(isError);
+  };
 
   if (currentUser?.rol !== 'Direccion') {
     return (
@@ -31,17 +42,67 @@ export function AdminTeam() {
     );
   }
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    const res = createStaffMember({ nombre, email, rol, password });
-    if (!res.ok) {
-      setFeedback(res.error ?? 'Error al crear cuenta.');
-      return;
+    if (creating) return;
+    setCreating(true);
+    showFeedback('');
+    try {
+      // FASE 17: el alta es asíncrona (crea usuario real en Supabase Auth).
+      const res = await createStaffMember({ nombre, email, rol, password });
+      if (!res.ok) {
+        showFeedback(res.error ?? 'Error al crear cuenta.', true);
+        return;
+      }
+      setNombre('');
+      setEmail('');
+      setPassword('');
+      showFeedback(
+        `Cuenta creada para ${res.data?.nombre ?? nombre}. Ya puede iniciar sesión.`,
+      );
+    } finally {
+      setCreating(false);
     }
-    setNombre('');
-    setEmail('');
-    setPassword('');
-    setFeedback(`Cuenta creada para ${res.data?.nombre}.`);
+  };
+
+  const handleToggleActive = async (userId: string) => {
+    if (busyUserId) return;
+    setBusyUserId(userId);
+    showFeedback('');
+    try {
+      const res = await toggleStaffActive(userId);
+      if (!res.ok) showFeedback(res.error ?? 'No se pudo actualizar el estado.', true);
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleRoleChange = async (userId: string, next: UserRole) => {
+    setBusyUserId(userId);
+    showFeedback('');
+    try {
+      const res = await updateStaffRole(userId, next);
+      if (!res.ok) showFeedback(res.error ?? 'No se pudo actualizar el rol.', true);
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetTargetId || resetSaving) return;
+    setResetSaving(true);
+    showFeedback('');
+    try {
+      const res = await resetStaffPassword(resetTargetId, resetPassValue);
+      if (res.ok) {
+        showFeedback('Contraseña actualizada.');
+        setResetTargetId(null);
+      } else if (res.error) {
+        showFeedback(res.error, true);
+      }
+    } finally {
+      setResetSaving(false);
+    }
   };
 
   return (
@@ -109,20 +170,40 @@ export function AdminTeam() {
 
         <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
           {feedback ? (
-            <span className="text-label-sm text-secondary font-medium">{feedback}</span>
+            <span
+              className={`text-label-sm font-medium ${
+                feedbackError ? 'text-error' : 'text-secondary'
+              }`}
+            >
+              {feedback}
+            </span>
           ) : (
             <span />
           )}
           <button
             type="submit"
-            className="rounded-md bg-primary-container text-on-primary-container px-5 py-2 text-label-md font-semibold hover:bg-primary transition-colors"
+            disabled={creating}
+            className="rounded-md bg-primary-container text-on-primary-container px-5 py-2 text-label-md font-semibold hover:bg-primary transition-colors disabled:opacity-60"
           >
-            Crear cuenta
+            {creating ? 'Creando…' : 'Crear cuenta'}
           </button>
         </div>
       </form>
 
       {/* Staff List */}
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-label-sm text-on-surface-variant">
+          {staffLoading ? 'Cargando equipo…' : `${staff.length} integrante(s) registrado(s).`}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refreshStaff()}
+          disabled={staffLoading}
+          className="rounded-md border border-outline-variant px-3 py-1.5 text-label-sm hover:bg-surface-container-low disabled:opacity-60"
+        >
+          Actualizar
+        </button>
+      </div>
       <div className="rounded-xl bg-surface-container-lowest border border-outline-variant/70 overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -145,11 +226,8 @@ export function AdminTeam() {
                   <select
                     aria-label={`Rol de ${user.nombre}`}
                     value={user.rol}
-                    disabled={user.id === currentUser.id}
-                    onChange={(e) => {
-                      const res = updateStaffRole(user.id, e.target.value as UserRole);
-                      if (!res.ok && res.error) setFeedback(res.error);
-                    }}
+                    disabled={user.id === currentUser.id || busyUserId === user.id}
+                    onChange={(e) => void handleRoleChange(user.id, e.target.value as UserRole)}
                     className="rounded-md border border-outline-variant bg-surface-container-low px-2.5 py-1 text-label-sm disabled:opacity-60"
                   >
                     <option value="Direccion">Dirección</option>
@@ -179,8 +257,9 @@ export function AdminTeam() {
                   {user.id !== currentUser.id && (
                     <button
                       type="button"
-                      onClick={() => toggleStaffActive(user.id)}
-                      className="rounded-md border border-outline-variant px-2.5 py-1 text-label-sm hover:bg-surface-container-low"
+                      onClick={() => void handleToggleActive(user.id)}
+                      disabled={busyUserId === user.id}
+                      className="rounded-md border border-outline-variant px-2.5 py-1 text-label-sm hover:bg-surface-container-low disabled:opacity-60"
                     >
                       {user.activo ? 'Desactivar' : 'Reactivar'}
                     </button>
@@ -220,18 +299,11 @@ export function AdminTeam() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const res = resetStaffPassword(resetTargetId, resetPassValue);
-                  if (res.ok) {
-                    setFeedback('Contraseña actualizada.');
-                    setResetTargetId(null);
-                  } else if (res.error) {
-                    setFeedback(res.error);
-                  }
-                }}
-                className="rounded-md bg-primary-container text-on-primary-container px-4 py-1.5 text-label-md"
+                onClick={() => void handleResetPassword()}
+                disabled={resetSaving || resetPassValue.length < 6}
+                className="rounded-md bg-primary-container text-on-primary-container px-4 py-1.5 text-label-md disabled:opacity-60"
               >
-                Guardar
+                {resetSaving ? 'Guardando…' : 'Guardar'}
               </button>
             </div>
           </div>

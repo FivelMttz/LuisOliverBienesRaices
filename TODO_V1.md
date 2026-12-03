@@ -91,3 +91,13 @@ Este documento detalla paso a paso la hoja de ruta técnica completa para transf
 [x] Misión 72: Ejecutar npm run lint y npm run build confirmando que no existen errores de compilación ni de TypeScript.
 📖 FASE 16: Documentación del Sistema (docs/supabase-setup.md)
 [x] Misión 73: Generar docs/supabase-setup.md detallando la instalación de Supabase CLI, vinculación, ejecución de migraciones, generación de tipos, Auth, Storage, Edge Functions y respaldos.
+
+👥 FASE 17: Corrección del Alta de Usuarios (Auth real + profiles)
+Origen: el formulario «Equipo → Crear cuenta» sólo guardaba un usuario simulado en localStorage (id `usr-*`, contraseña con hash local). No creaba usuario en `auth.users` ni fila en `public.profiles`, por lo que el nuevo integrante no podía iniciar sesión y no aparecía en la base de datos.
+Regla: la creación/actualización de cuentas de Auth se ejecuta SIEMPRE server-side (Edge Function con el secreto `SUPABASE_SERVICE_ROLE_KEY`); el frontend sólo usa la clave pública y el JWT del usuario de Dirección.
+[x] Misión 74: Crear la Edge Function `create-staff-user` que valide el JWT del llamador, exija rol `direccion` activo y cree el usuario en `auth.users` + su perfil en `public.profiles`.
+[x] Misión 75: Crear el servicio cliente `staffAdminService.ts` que invoque las Edge Functions con la clave pública (sin service_role) y mapee errores legibles.
+[x] Misión 76: Conectar `createStaffMember` del `platformStore` (y `AdminTeam`) al servicio remoto, de modo que el alta cree la cuenta real y refresque el equipo desde `profiles`.
+[x] Misión 77: Conectar `toggleStaffActive` y `updateStaffRole` del `platformStore` a la Edge Function `update-staff-profile`, y hacer que la lista del equipo se lea de `public.profiles`.
+[x] Misión 78: Conectar `resetStaffPassword` a la Edge Function `reset-staff-password` para que el botón «Clave» cambie la contraseña real en Supabase Auth.
+[x] Misión 79: Revisar `AdminTeam`/`Equipo` para usar las mutaciones asíncronas (await, estados de carga y mensajes de error legibles) y documentar el despliegue de las Edge Functions.

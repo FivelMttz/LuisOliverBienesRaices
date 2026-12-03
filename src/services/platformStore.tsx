@@ -38,9 +38,6 @@ import {
   persistPropertyStatus,
   persistLead,
   persistLeadUpdate,
-  persistProfile,
-  persistProfileActive,
-  persistProfileRole,
   persistSiteConfig,
 } from './adminPersistence';
 import {
@@ -52,7 +49,14 @@ import {
   resolveProfile,
   dbRoleToDomain,
 } from './authService';
-import type { ProfileRow } from './profileService';
+import { listProfiles, type ProfileRow } from './profileService';
+// FASE 17, M75: operaciones de Auth + profiles siempre server-side (Edge Functions).
+import {
+  isStaffAdminEnabled,
+  createStaffUserRemote,
+  resetStaffPasswordRemote,
+  updateStaffProfileRemote,
+} from './staffAdminService';
 
 /** Convierte un perfil de `profiles` a un `StaffUser` de dominio. */
 function profileToStaffUser(profile: ProfileRow): StaffUser {
@@ -184,6 +188,10 @@ interface PlatformContextValue {
   adminProperties: Property[];
   leads: LeadRequest[];
   staff: StaffUser[];
+  /** FASE 17, M77: true mientras se cargan los perfiles remotos del equipo. */
+  staffLoading: boolean;
+  /** FASE 17, M77: recarga el equipo real desde `public.profiles`. */
+  refreshStaff: () => Promise<ActionResult>;
   // Admin Mutations (RBAC enforced)
   saveProperty: (
     payload: Omit<Property, 'id' | 'folio' | 'creadaEn' | 'creadaPorId'> & { id?: string },
@@ -201,15 +209,16 @@ interface PlatformContextValue {
     updates: { estado?: LeadStatus; notasSeguimiento?: string; asesorAsignadoId?: string | null },
   ) => ActionResult;
   retryLeadEmail: (leadId: string) => ActionResult;
+  // FASE 17: las mutaciones de staff son asíncronas (Auth + profiles reales).
   createStaffMember: (input: {
     nombre: string;
     email: string;
     rol: UserRole;
     password: string;
-  }) => ActionResult<StaffUser>;
-  toggleStaffActive: (userId: string) => ActionResult;
-  updateStaffRole: (userId: string, rol: UserRole) => ActionResult;
-  resetStaffPassword: (userId: string, newPassword: string) => ActionResult;
+  }) => Promise<ActionResult<StaffUser>>;
+  toggleStaffActive: (userId: string) => Promise<ActionResult>;
+  updateStaffRole: (userId: string, rol: UserRole) => Promise<ActionResult>;
+  resetStaffPassword: (userId: string, newPassword: string) => Promise<ActionResult>;
   updateSiteConfig: (next: SiteConfig) => ActionResult;
   exportBackupJson: () => string;
   restoreBackupJson: (jsonText: string) => ActionResult;
@@ -252,6 +261,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const authEnabled = isAuthEnabled();
   const [authUser, setAuthUser] = useState<StaffUser | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(authEnabled);
+
+  // FASE 17: con backend real, el equipo se lee de `public.profiles`.
+  const staffAdminEnabled = isStaffAdminEnabled();
+  const [staffLoading, setStaffLoading] = useState<boolean>(false);
 
   // Catálogo público proveniente de PostgreSQL (FASE 7).
   // null = aún no cargado o Supabase no disponible → se usa la proyección local.
@@ -628,6 +641,32 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, [authEnabled]);
 
+  // ---------------------------------------------------------------------------
+  // FASE 17 · Misión 77: recarga del equipo real desde `public.profiles`.
+  // Con backend configurado, `staff` deja de depender de localStorage.
+  // ---------------------------------------------------------------------------
+  const refreshStaff = useCallback(async (): Promise<ActionResult> => {
+    if (!staffAdminEnabled) return { ok: true };
+    setStaffLoading(true);
+    try {
+      const profiles = await listProfiles();
+      setStaff(profiles.map(profileToStaffUser));
+      return { ok: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo cargar el equipo.';
+      return { ok: false, error: message };
+    } finally {
+      setStaffLoading(false);
+    }
+  }, [staffAdminEnabled]);
+
+  // Carga el equipo al iniciar sesión de Dirección (sólo con backend real).
+  useEffect(() => {
+    if (!staffAdminEnabled) return;
+    if (!currentUser || currentUser.rol !== 'Direccion') return;
+    void refreshStaff();
+  }, [staffAdminEnabled, currentUser, refreshStaff]);
+
   const saveProperty = useCallback(
     (
       payload: Omit<Property, 'id' | 'folio' | 'creadaEn' | 'creadaPorId'> & { id?: string },
@@ -890,8 +929,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [currentUser],
   );
 
+  // ---------------------------------------------------------------------------
+  // FASE 17 · Misión 76: alta de staff coherente (auth.users + profiles).
+  // ---------------------------------------------------------------------------
   const createStaffMember = useCallback(
-    (input: { nombre: string; email: string; rol: UserRole; password: string }): ActionResult<StaffUser> => {
+    async (input: {
+      nombre: string;
+      email: string;
+      rol: UserRole;
+      password: string;
+    }): Promise<ActionResult<StaffUser>> => {
       if (!currentUser || currentUser.rol !== 'Direccion') {
         return { ok: false, error: 'Solo Dirección puede administrar el equipo.' };
       }
@@ -902,6 +949,33 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       if (input.password.length < 6) {
         return { ok: false, error: 'La contraseña debe tener al menos 6 caracteres.' };
       }
+
+      // Con backend real: la cuenta se crea server-side (Auth + perfil).
+      if (staffAdminEnabled) {
+        const res = await createStaffUserRemote({
+          nombre: input.nombre,
+          email: normalized,
+          rol: input.rol,
+          password: input.password,
+        });
+        if (!res.ok || !res.data) {
+          return { ok: false, error: res.error ?? 'No se pudo crear la cuenta.' };
+        }
+        const created: StaffUser = {
+          id: res.data.id,
+          nombre: res.data.full_name,
+          email: res.data.email,
+          rol: dbRoleToDomain(res.data.role),
+          activo: true,
+          passwordHash: '', // La contraseña nunca vive en el cliente.
+          creadoEn: new Date().toISOString(),
+        };
+        // Refresca desde `profiles` para reflejar el estado real del servidor.
+        void refreshStaff();
+        return { ok: true, data: created };
+      }
+
+      // Modo local (fallback sin Supabase).
       const created: StaffUser = {
         id: `usr-${Date.now()}`,
         nombre: input.nombre.trim(),
@@ -912,58 +986,90 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         creadoEn: new Date().toISOString(),
       };
       setStaff((prev) => [...prev, created]);
-      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
-      void persistProfile(created);
       return { ok: true, data: created };
     },
-    [currentUser, staff],
+    [currentUser, staff, staffAdminEnabled, refreshStaff],
   );
 
+  // ---------------------------------------------------------------------------
+  // FASE 17 · Misión 77: rol y estado activo sobre el perfil real.
+  // ---------------------------------------------------------------------------
   const toggleStaffActive = useCallback(
-    (userId: string): ActionResult => {
+    async (userId: string): Promise<ActionResult> => {
       if (!currentUser || currentUser.rol !== 'Direccion') {
         return { ok: false, error: 'Solo Dirección puede desactivar cuentas.' };
       }
       if (userId === currentUser.id) {
         return { ok: false, error: 'No puedes desactivar tu propia sesión activa.' };
       }
-      setStaff((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, activo: !u.activo } : u)),
-      );
-      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
-      {
-        const target = staff.find((u) => u.id === userId);
-        if (target) void persistProfileActive(userId, !target.activo);
+      const target = staff.find((u) => u.id === userId);
+      if (!target) {
+        return { ok: false, error: 'Integrante no encontrado.' };
       }
+      const nextActive = !target.activo;
+
+      if (staffAdminEnabled) {
+        const res = await updateStaffProfileRemote({ userId, activo: nextActive });
+        if (!res.ok) {
+          return { ok: false, error: res.error ?? 'No se pudo actualizar el estado.' };
+        }
+        setStaff((prev) =>
+          prev.map((u) => (u.id === userId ? { ...u, activo: nextActive } : u)),
+        );
+        return { ok: true };
+      }
+
+      setStaff((prev) => prev.map((u) => (u.id === userId ? { ...u, activo: nextActive } : u)));
       return { ok: true };
     },
-    [currentUser, staff],
+    [currentUser, staff, staffAdminEnabled],
   );
 
   const updateStaffRole = useCallback(
-    (userId: string, rol: UserRole): ActionResult => {
+    async (userId: string, rol: UserRole): Promise<ActionResult> => {
       if (!currentUser || currentUser.rol !== 'Direccion') {
         return { ok: false, error: 'Solo Dirección puede cambiar roles.' };
       }
       if (userId === currentUser.id && rol !== 'Direccion') {
         return { ok: false, error: 'No puedes degradar tu propio rol de Dirección.' };
       }
+
+      if (staffAdminEnabled) {
+        const res = await updateStaffProfileRemote({ userId, rol });
+        if (!res.ok) {
+          return { ok: false, error: res.error ?? 'No se pudo actualizar el rol.' };
+        }
+        setStaff((prev) => prev.map((u) => (u.id === userId ? { ...u, rol } : u)));
+        return { ok: true };
+      }
+
       setStaff((prev) => prev.map((u) => (u.id === userId ? { ...u, rol } : u)));
-      // Write-through a Supabase (Misión 49). No-op para ids locales sin Auth.
-      void persistProfileRole(userId, rol);
       return { ok: true };
     },
-    [currentUser],
+    [currentUser, staffAdminEnabled],
   );
 
+  // ---------------------------------------------------------------------------
+  // FASE 17 · Misión 78: cambio de contraseña real (auth.users vía servidor).
+  // ---------------------------------------------------------------------------
   const resetStaffPassword = useCallback(
-    (userId: string, newPassword: string): ActionResult => {
+    async (userId: string, newPassword: string): Promise<ActionResult> => {
       if (!currentUser || currentUser.rol !== 'Direccion') {
         return { ok: false, error: 'Solo Dirección puede restablecer credenciales.' };
       }
       if (newPassword.length < 6) {
         return { ok: false, error: 'Mínimo 6 caracteres.' };
       }
+
+      if (staffAdminEnabled) {
+        const res = await resetStaffPasswordRemote(userId, newPassword);
+        if (!res.ok) {
+          return { ok: false, error: res.error ?? 'No se pudo restablecer la contraseña.' };
+        }
+        return { ok: true };
+      }
+
+      // Modo local (fallback sin Supabase): hash simulado sólo en localStorage.
       setStaff((prev) =>
         prev.map((u) =>
           u.id === userId ? { ...u, passwordHash: simpleLocalHash(newPassword) } : u,
@@ -971,7 +1077,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       );
       return { ok: true };
     },
-    [currentUser],
+    [currentUser, staffAdminEnabled],
   );
 
   const updateSiteConfig = useCallback(
@@ -1052,6 +1158,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     adminProperties: currentUser ? properties : [],
     leads: currentUser ? leads : [],
     staff: currentUser?.rol === 'Direccion' ? staff : [],
+    staffLoading,
+    refreshStaff,
     saveProperty,
     approvePendingRevision,
     rejectPendingRevision,
